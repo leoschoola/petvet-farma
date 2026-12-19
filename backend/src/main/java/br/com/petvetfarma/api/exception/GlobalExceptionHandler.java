@@ -1,0 +1,140 @@
+package br.com.petvetfarma.api.exception;
+
+import br.com.petvetfarma.api.dto.ErrorResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.TypeMismatchException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import java.time.LocalDateTime;
+import java.util.stream.Collectors;
+
+/**
+ * Converte exceções em respostas HTTP com {@link ErrorResponse}.
+ *
+ * <p>Por que existe: o service só lança exceções que descrevem o problema no vocabulário do negócio
+ * ({@link RegraNegocioException}, {@link ConflitoException}...). Ele não sabe nada de HTTP.
+ * Este handler é o único lugar que decide "isso vira 422", "isso vira 409". Assim as regras
+ * ficam testáveis sem servidor e o formato de erro é sempre o mesmo.</p>
+ */
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ErrorResponse> tratarErroDeValidacao(MethodArgumentNotValidException exception,
+                                                               HttpServletRequest request) {
+        String mensagem = exception.getBindingResult().getFieldErrors().stream()
+                .map(erro -> erro.getField() + ": " + erro.getDefaultMessage())
+                .sorted()
+                .collect(Collectors.joining("; "));
+        return responder(HttpStatus.BAD_REQUEST, mensagem, request);
+    }
+
+    @ExceptionHandler(RecursoNaoEncontradoException.class)
+    public ResponseEntity<ErrorResponse> tratarRecursoNaoEncontrado(RecursoNaoEncontradoException exception,
+                                                                    HttpServletRequest request) {
+        logarExcecaoDeNegocio(exception, request);
+        return responder(HttpStatus.NOT_FOUND, exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(ConflitoException.class)
+    public ResponseEntity<ErrorResponse> tratarConflito(ConflitoException exception, HttpServletRequest request) {
+        logarExcecaoDeNegocio(exception, request);
+        return responder(HttpStatus.CONFLICT, exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(RegraNegocioException.class)
+    public ResponseEntity<ErrorResponse> tratarRegraNegocio(RegraNegocioException exception,
+                                                            HttpServletRequest request) {
+        logarExcecaoDeNegocio(exception, request);
+        return responder(HttpStatus.UNPROCESSABLE_CONTENT, exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(AcessoNegadoException.class)
+    public ResponseEntity<ErrorResponse> tratarAcessoNegadoPorPosse(AcessoNegadoException exception,
+                                                                    HttpServletRequest request) {
+        logarExcecaoDeNegocio(exception, request);
+        return responder(HttpStatus.FORBIDDEN, exception.getMessage(), request);
+    }
+
+    // Violação de restrição do banco (ex.: dois cadastros simultâneos com o mesmo CPF).
+    // Sem detalhes na resposta: a mensagem do banco pode expor nomes de tabelas e colunas.
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ErrorResponse> tratarViolacaoDeIntegridade(DataIntegrityViolationException exception,
+                                                                     HttpServletRequest request) {
+        log.warn("Violação de integridade em {} {}", request.getMethod(), request.getRequestURI());
+        return responder(HttpStatus.CONFLICT, "a operação conflita com dados já existentes", request);
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ErrorResponse> tratarCorpoInvalido(HttpMessageNotReadableException exception,
+                                                             HttpServletRequest request) {
+        return responder(HttpStatus.BAD_REQUEST, "corpo da requisição inválido ou mal formatado", request);
+    }
+
+    @ExceptionHandler(TypeMismatchException.class)
+    public ResponseEntity<ErrorResponse> tratarTipoInvalido(TypeMismatchException exception,
+                                                            HttpServletRequest request) {
+        return responder(HttpStatus.BAD_REQUEST, "valor inválido para o parâmetro " + exception.getPropertyName(), request);
+    }
+
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<ErrorResponse> tratarNaoAutenticado(AuthenticationException exception,
+                                                              HttpServletRequest request) {
+        return responder(HttpStatus.UNAUTHORIZED, "autenticação necessária", request);
+    }
+
+    // Lançada pelo @PreAuthorize. Sem este handler, cairia no fallback e viraria 500.
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ErrorResponse> tratarAcessoNegado(AccessDeniedException exception,
+                                                            HttpServletRequest request) {
+        Authentication autenticacao = SecurityContextHolder.getContext().getAuthentication();
+        if (autenticacao == null || autenticacao instanceof AnonymousAuthenticationToken) {
+            return responder(HttpStatus.UNAUTHORIZED, "autenticação necessária", request);
+        }
+        log.warn("Acesso negado em {} {}", request.getMethod(), request.getRequestURI());
+        return responder(HttpStatus.FORBIDDEN, "acesso negado", request);
+    }
+
+    // Fallback: o Spring escolhe sempre o handler mais específico, então este só
+    // é usado quando nenhum dos anteriores corresponde à exceção.
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ErrorResponse> tratarErroInesperado(Exception exception, HttpServletRequest request) {
+        // Exceções do próprio Spring MVC (rota inexistente, método não suportado etc.)
+        // já carregam o status correto: mantém esse status.
+        if (exception instanceof org.springframework.web.ErrorResponse errorResponse) {
+            String detalhe = errorResponse.getBody().getDetail();
+            return responder(errorResponse.getStatusCode(), detalhe != null ? detalhe : "requisição inválida", request);
+        }
+        // Só método e URI (sem query string, que pode carregar dados pessoais).
+        log.error("Erro inesperado em {} {}", request.getMethod(), request.getRequestURI(), exception);
+        return responder(HttpStatus.INTERNAL_SERVER_ERROR, "erro interno no servidor", request);
+    }
+
+    // Exceções de negócio são esperadas: WARN sem stack trace. As mensagens contêm
+    // apenas ids e regras, nunca dados pessoais (LGPD).
+    private void logarExcecaoDeNegocio(RuntimeException exception, HttpServletRequest request) {
+        log.warn("{} em {} {}: {}", exception.getClass().getSimpleName(),
+                request.getMethod(), request.getRequestURI(), exception.getMessage());
+    }
+
+    private ResponseEntity<ErrorResponse> responder(HttpStatusCode status, String mensagem, HttpServletRequest request) {
+        ErrorResponse corpo = new ErrorResponse(LocalDateTime.now(), status.value(), mensagem, request.getRequestURI());
+        return ResponseEntity.status(status).body(corpo);
+    }
+}
