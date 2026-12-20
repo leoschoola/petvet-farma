@@ -5,14 +5,17 @@ import RotaProtegida from './components/RotaProtegida';
 import Rodape from './components/Rodape';
 import { AuthProvider } from './context/AuthContext';
 import Cadastro from './pages/Cadastro';
+import Catalogo from './pages/Catalogo';
 import ClienteDetalhe from './pages/ClienteDetalhe';
 import Clientes from './pages/Clientes';
 import Entrar from './pages/Entrar';
 import Equipe from './pages/Equipe';
+import Estoque from './pages/Estoque';
 import Home from './pages/Home';
 import MeusPets from './pages/MeusPets';
 import MinhaConta from './pages/MinhaConta';
 import NaoEncontrada from './pages/NaoEncontrada';
+import ProdutoEstoque, { NovoProduto } from './pages/ProdutoEstoque';
 import './styles/formulario.css';
 
 const EQUIPE = ['DONO', 'FUNCIONARIO', 'VETERINARIO'] as const;
@@ -35,6 +38,10 @@ export default function App() {
           <Route path="/minha-conta" element={<RotaProtegida perfis={['CLIENTE']}><MinhaConta /></RotaProtegida>} />
           <Route path="/clientes" element={<RotaProtegida perfis={[...EQUIPE]}><Clientes /></RotaProtegida>} />
           <Route path="/clientes/:id" element={<RotaProtegida perfis={[...EQUIPE]}><ClienteDetalhe /></RotaProtegida>} />
+          <Route path="/produtos" element={<Catalogo />} />
+          <Route path="/estoque" element={<RotaProtegida perfis={[...EQUIPE]}><Estoque /></RotaProtegida>} />
+          <Route path="/estoque/novo" element={<RotaProtegida perfis={['DONO', 'FUNCIONARIO']}><NovoProduto /></RotaProtegida>} />
+          <Route path="/estoque/:id" element={<RotaProtegida perfis={[...EQUIPE]}><ProdutoEstoque /></RotaProtegida>} />
           <Route path="/equipe" element={<RotaProtegida perfis={['DONO']}><Equipe /></RotaProtegida>} />
           <Route path="*" element={<NaoEncontrada />} />
         </Routes>

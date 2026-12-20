@@ -5,7 +5,9 @@
  */
 import { cpfValido } from '../../utils/cpf';
 import type { Endereco, Especie, Perfil, Sexo } from '../tipos';
+import { rotearCatalogo, semearEstoque, type EstoqueDb } from './catalogo';
 import { CONTAS_DEMO, LOJA, RACAS, SENHA_DEMO } from './dados';
+import { limparImagensMock } from './imagens';
 
 interface UsuarioDb { id: number; nome: string; email: string; senhaHash: string; perfil: Perfil; crmv: string | null; ativo: boolean }
 interface ClienteDb {
@@ -16,12 +18,13 @@ interface PetDb {
   id: number; clienteId: number; nome: string; especie: Especie; racaId: number; sexo: Sexo;
   dataNascimento: string; castrado: boolean; ativo: boolean;
 }
-interface Banco {
+interface Banco extends EstoqueDb {
   usuarios: UsuarioDb[]; clientes: ClienteDb[]; pets: PetDb[];
   tentativas: Record<string, { falhas: number; bloqueadoAte: number | null }>;
 }
 
-const CHAVE_BANCO = 'petvet_mock_db_v1';
+// v2: a Fase 2 trouxe produtos e estoque. Trocar a chave faz quem tinha a v1 começar do zero.
+const CHAVE_BANCO = 'petvet_mock_db_v2';
 const MAX_TENTATIVAS = 5;
 const BLOQUEIO_MS = 15 * 60 * 1000;
 
@@ -64,6 +67,7 @@ async function semear(): Promise<Banco> {
       { id: 3, clienteId: 2, nome: 'Pipoca', especie: 'CAO', racaId: 23, sexo: 'FEMEA', dataNascimento: '2019-11-20', castrado: true, ativo: true },
     ],
     tentativas: {},
+    ...semearEstoque(),
   };
 }
 
@@ -92,6 +96,7 @@ function salvar(): void {
 /** Só para os testes: volta ao estado inicial. */
 export function reiniciarMock(): void {
   banco = null;
+  limparImagensMock();
   try {
     localStorage.removeItem(CHAVE_BANCO);
   } catch {
@@ -246,7 +251,8 @@ function consentimento(atual: ClienteDb | null, consentiu: boolean): Pick<Client
 
 // ---------- rotas ----------
 
-async function rotear(db: Banco, metodo: string, caminho: string, busca: URLSearchParams, corpo: Corpo, cab: Headers): Promise<Response> {
+async function rotear(db: Banco, metodo: string, caminho: string, busca: URLSearchParams, corpo: Corpo, cab: Headers,
+  arquivo: File | null): Promise<Response> {
   const quem = logado(db, cab);
   let m: RegExpMatchArray | null;
 
@@ -440,6 +446,18 @@ async function rotear(db: Banco, metodo: string, caminho: string, busca: URLSear
     }
   }
 
+  const catalogo = await rotearCatalogo(db, metodo, caminho, busca, corpo, arquivo, {
+    erro: (status, mensagem) => new ErroHttp(status, mensagem),
+    json,
+    validar,
+    exigirLogin: () => exigirLogin(quem),
+    exigirPerfil: (...perfis) => exigirPerfil(quem, ...perfis),
+    quem,
+    nomeUsuario: (id) => db.usuarios.find((u) => u.id === id)?.nome ?? '',
+    salvar,
+  });
+  if (catalogo) return catalogo;
+
   // Igual à API: rota que não existe exige login antes de dizer que não existe.
   if (!quem) throw new ErroHttp(401, 'autenticação necessária');
   throw new ErroHttp(404, `No static resource ${caminho.slice(1)}.`);
@@ -449,7 +467,11 @@ export async function responderMock(endpoint: string, init: RequestInit = {}): P
   const metodo = (init.method ?? 'GET').toUpperCase();
   const [caminho, consulta = ''] = endpoint.split('?');
   let corpo: Corpo = {};
-  if (typeof init.body === 'string' && init.body) {
+  let arquivo: File | null = null;
+  if (init.body instanceof FormData) {
+    const parte = init.body.get('arquivo');
+    arquivo = parte instanceof File ? parte : null;
+  } else if (typeof init.body === 'string' && init.body) {
     try {
       corpo = JSON.parse(init.body) as Corpo;
     } catch {
@@ -458,7 +480,7 @@ export async function responderMock(endpoint: string, init: RequestInit = {}): P
   }
   try {
     const db = await abrir();
-    return await rotear(db, metodo, caminho, new URLSearchParams(consulta), corpo, new Headers(init.headers));
+    return await rotear(db, metodo, caminho, new URLSearchParams(consulta), corpo, new Headers(init.headers), arquivo);
   } catch (e) {
     if (e instanceof ErroHttp) {
       const segundos = (e as ErroHttp & { segundos?: number }).segundos;

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { buscarLoja, type Loja } from '../api/loja';
+import { Link } from 'react-router-dom';
 import { mensagemDeErro } from '../api/config';
 import InfoLoja from '../components/InfoLoja';
 import './Home.css';
@@ -55,6 +56,9 @@ export default function Home() {
             ))}
           </ul>
           <p className="home__nota">Atendemos somente cães e gatos.</p>
+          <p>
+            <Link to="/produtos" className="botao">Ver produtos</Link>
+          </p>
         </section>
 
         {estado.tipo === 'carregando' && <p aria-live="polite">Carregando dados da loja…</p>}
