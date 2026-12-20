@@ -6,6 +6,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
@@ -70,6 +71,24 @@ public class GlobalExceptionHandler {
                                                                     HttpServletRequest request) {
         logarExcecaoDeNegocio(exception, request);
         return responder(HttpStatus.FORBIDDEN, exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(CredenciaisInvalidasException.class)
+    public ResponseEntity<ErrorResponse> tratarCredenciaisInvalidas(CredenciaisInvalidasException exception,
+                                                                    HttpServletRequest request) {
+        // O log não leva o email tentado (dado pessoal).
+        logarExcecaoDeNegocio(exception, request);
+        return responder(HttpStatus.UNAUTHORIZED, exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(MuitasTentativasException.class)
+    public ResponseEntity<ErrorResponse> tratarMuitasTentativas(MuitasTentativasException exception,
+                                                                HttpServletRequest request) {
+        logarExcecaoDeNegocio(exception, request);
+        ResponseEntity<ErrorResponse> resposta = responder(HttpStatus.TOO_MANY_REQUESTS, exception.getMessage(), request);
+        return ResponseEntity.status(resposta.getStatusCode())
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(exception.getSegundosRestantes()))
+                .body(resposta.getBody());
     }
 
     // Violação de restrição do banco (ex.: dois cadastros simultâneos com o mesmo CPF).

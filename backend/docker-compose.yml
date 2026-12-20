@@ -11,6 +11,9 @@ services:
       DB_USER: postgres
       DB_PASSWORD: postgres
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      # Opcionais: o dev já tem as contas demo e um JWT_SECRET padrão (application-dev.properties).
+      DONO_EMAIL: ${DONO_EMAIL:-}
+      DONO_SENHA: ${DONO_SENHA:-}
     depends_on:
       postgres:
         condition: service_healthy

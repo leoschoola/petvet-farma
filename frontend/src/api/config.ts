@@ -31,13 +31,45 @@ export class ErroApi extends Error {
   }
 }
 
+const CHAVE_TOKEN = 'petvet_token';
+
+/** O token fica no localStorage: sobrevive a recarregar a página, some no "Sair". */
+export function lerToken(): string | null {
+  try {
+    return localStorage.getItem(CHAVE_TOKEN);
+  } catch {
+    return null;
+  }
+}
+
+export function guardarToken(token: string | null): void {
+  try {
+    if (token) localStorage.setItem(CHAVE_TOKEN, token);
+    else localStorage.removeItem(CHAVE_TOKEN);
+  } catch {
+    // navegador sem localStorage (modo privado antigo): segue sem lembrar o login
+  }
+}
+
+/** O AuthContext registra aqui o que fazer quando a API recusa o token (expirou ou conta desativada). */
+let aoSessaoExpirar: (() => void) | null = null;
+export function registrarSessaoExpirada(fn: (() => void) | null): void {
+  aoSessaoExpirar = fn;
+}
+
 export async function apiCall(endpoint: string, options: RequestInit = {}): Promise<Response> {
   const headers = new Headers(options.headers);
   if (options.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
+  const token = lerToken();
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+
   const init = { ...options, headers };
-  return USAR_MOCK ? responderMock(endpoint, init) : fetch(`${API_BASE_URL}${endpoint}`, init);
+  const resposta = USAR_MOCK ? await responderMock(endpoint, init) : await fetch(`${API_BASE_URL}${endpoint}`, init);
+
+  if (resposta.status === 401 && token && aoSessaoExpirar) aoSessaoExpirar();
+  return resposta;
 }
 
 /** Faz a chamada e devolve o JSON já tipado. Em erro, lança ErroApi com a mensagem do back-end. */
