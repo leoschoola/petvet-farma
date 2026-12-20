@@ -270,8 +270,23 @@ class EstoqueIntegracaoTest extends IntegracaoBase {
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Type", "image/png"))
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("Cache-Control", "no-cache"))
                 .andExpect(content().bytes(png));
         mockMvc.perform(get("/produtos/" + id)).andExpect(jsonPath("$.temImagem").value(true));
+
+        // Cache com ETag: mesma foto = 304 sem corpo; foto trocada = ETag novo e a foto nova.
+        String etag = mockMvc.perform(get("/produtos/" + id + "/imagem")).andReturn().getResponse().getHeader("ETag");
+        mockMvc.perform(get("/produtos/" + id + "/imagem").header("If-None-Match", etag))
+                .andExpect(status().isNotModified());
+        byte[] outroPng = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 9, 9, 9};
+        mockMvc.perform(multipart("/produtos/" + id + "/imagem")
+                        .file(new MockMultipartFile("arquivo", "foto.png", "image/png", outroPng))
+                        .with(r -> { r.setMethod("PUT"); return r; })
+                        .header("Authorization", bearer(funcionario)))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/produtos/" + id + "/imagem").header("If-None-Match", etag))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(outroPng));
 
         byte[] html = "<html><script>alert(1)</script>".getBytes();
         mockMvc.perform(multipart("/produtos/" + id + "/imagem")
@@ -295,10 +310,43 @@ class EstoqueIntegracaoTest extends IntegracaoBase {
                 .andExpect(jsonPath("$.ativo").value(false));
 
         mockMvc.perform(get("/produtos/" + id)).andExpect(status().isNotFound());
+        mockMvc.perform(get("/produtos/" + id + "/preco").param("quantidade", "1")).andExpect(status().isNotFound());
+        mockMvc.perform(get("/produtos/" + id + "/imagem")).andExpect(status().isNotFound());
         mockMvc.perform(get("/produtos").param("busca", nome).param("incluirInativos", "true"))
                 .andExpect(jsonPath("$.length()").value(0));
         mockMvc.perform(get("/produtos").param("busca", nome).param("incluirInativos", "true")
                         .header("Authorization", bearer(funcionario)))
                 .andExpect(jsonPath("$[0].nome").value(nome));
+    }
+
+    @Test
+    void estoqueMinimoSoParaAEquipeEVencidoNaoContaComoDisponivel() throws Exception {
+        String nome = "Colírio " + gtinNovo();
+        long id = cadastrarProduto(nome, "UNIDADE", "25", true, null);
+        mockMvc.perform(get("/produtos/" + id))
+                .andExpect(jsonPath("$.estoqueMinimo").value(nullValue()))
+                .andExpect(jsonPath("$.disponivel").value(false));
+        mockMvc.perform(get("/produtos/" + id).header("Authorization", bearer(funcionario)))
+                .andExpect(jsonPath("$.estoqueMinimo").value(5));
+
+        String vencido = "{\"produtoId\":%d,\"tipo\":\"%s\",\"quantidade\":2,\"lote\":\"CL1\",\"validade\":\"%s\",\"motivo\":\"recontagem\"}";
+        LocalDate passada = LocalDate.now().minusDays(3);
+        // Compra com validade passada é recusada...
+        mockMvc.perform(post("/estoque/entradas").header("Authorization", bearer(funcionario))
+                        .contentType(MediaType.APPLICATION_JSON).content(vencido.formatted(id, "ENTRADA", passada)))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.mensagem").value("a validade já passou, confira a data"));
+        // ...mas a recontagem pode lançar unidades de um lote vencido, para depois darem baixa como perda.
+        mockMvc.perform(post("/estoque/entradas").header("Authorization", bearer(funcionario))
+                        .contentType(MediaType.APPLICATION_JSON).content(vencido.formatted(id, "AJUSTE_POSITIVO", passada)))
+                .andExpect(status().isCreated());
+
+        // Tem saldo, mas só vencido: no catálogo aparece esgotado.
+        mockMvc.perform(get("/produtos/" + id)).andExpect(jsonPath("$.disponivel").value(false));
+        mockMvc.perform(get("/estoque/alertas").header("Authorization", bearer(funcionario)))
+                .andExpect(jsonPath("$.validade[?(@.produtoId == " + id + ")].tipoVenda").value(hasItem("UNIDADE")));
+
+        entrada(id, 1, "CL2", LocalDate.now().plusDays(60), null);
+        mockMvc.perform(get("/produtos/" + id)).andExpect(jsonPath("$.disponivel").value(true));
     }
 }

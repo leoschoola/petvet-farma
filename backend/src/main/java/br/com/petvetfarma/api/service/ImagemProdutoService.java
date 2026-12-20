@@ -7,6 +7,10 @@ import br.com.petvetfarma.api.repository.ProdutoImagemRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+
 /**
  * Foto do produto. O tipo do arquivo é descoberto pelos primeiros bytes ("assinatura" ou
  * "magic number"), nunca pelo nome ou pelo Content-Type que o navegador manda: esses dois o
@@ -45,8 +49,18 @@ public class ImagemProdutoService {
 
     @Transactional(readOnly = true)
     public ProdutoImagem buscar(Long produtoId) {
+        catalogoService.buscarVisivel(produtoId);
         return imagemRepository.findById(produtoId)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("produto sem imagem"));
+    }
+
+    /** Hash SHA-256 do conteúdo, em hexadecimal: muda sempre que a foto muda. */
+    public static String etag(byte[] conteudo) {
+        try {
+            return '"' + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(conteudo), 0, 16) + '"';
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 indisponível", e);
+        }
     }
 
     static String detectarTipo(byte[] b) {

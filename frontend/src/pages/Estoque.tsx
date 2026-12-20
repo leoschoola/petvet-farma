@@ -53,7 +53,7 @@ export default function Estoque() {
                 {alertas.validade.map((a) => (
                   <li key={a.loteId}>
                     <Link to={`/estoque/${a.produtoId}`}>{a.produto}</Link>{' '}
-                    <small>lote {a.lote} · {a.quantidade} un. · </small>
+                    <small>lote {a.lote} · {formatarQuantidade(a.quantidade, a.tipoVenda)} · </small>
                     <strong className={a.dias < 0 ? 'selo selo--alerta' : undefined}>{textoValidade(a.dias)}</strong>
                   </li>
                 ))}

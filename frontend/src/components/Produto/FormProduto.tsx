@@ -3,7 +3,7 @@ import { listarCategorias } from '../../api/catalogo';
 import { mensagemDeErro } from '../../api/config';
 import type { Categoria, Especie, Produto, ProdutoPedido, TipoVenda } from '../../api/tipos';
 import { gtinValido } from '../../utils/gtin';
-import { formatarQuantidade, paraUnidadeBase } from '../../utils/formatacao';
+import { formatarQuantidade, lerDecimal, paraUnidadeBase } from '../../utils/formatacao';
 
 interface Props {
   inicial?: Produto;
@@ -11,7 +11,10 @@ interface Props {
 }
 
 const precoTexto = (n: number) => n.toFixed(2).replace('.', ',');
-const minimoTexto = (p: Produto) => (p.tipoVenda === 'GRANEL' ? String(p.estoqueMinimo / 1000).replace('.', ',') : String(p.estoqueMinimo));
+const minimoTexto = (p: Produto) => {
+  const minimo = p.estoqueMinimo ?? 0;
+  return p.tipoVenda === 'GRANEL' ? String(minimo / 1000).replace('.', ',') : String(minimo);
+};
 
 export default function FormProduto({ inicial, onSalvar }: Props) {
   const [categorias, setCategorias] = useState<Categoria[]>([]);
@@ -39,7 +42,7 @@ export default function FormProduto({ inicial, onSalvar }: Props) {
   async function enviar(e: FormEvent) {
     e.preventDefault();
     setErro('');
-    const precoNumero = Number(preco.replace(/\./g, '').replace(',', '.'));
+    const precoNumero = lerDecimal(preco);
     const minimoBase = minimo.trim() === '' || minimo.trim() === '0' ? 0 : paraUnidadeBase(minimo, tipoVenda);
     if (codigoComErro) return setErro('Código de barras inválido: confira os números.');
     if (!Number.isFinite(precoNumero) || precoNumero <= 0) return setErro('Informe um preço maior que zero.');

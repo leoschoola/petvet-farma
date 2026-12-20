@@ -17,10 +17,11 @@ public class ProdutoMapper {
         return new CategoriaResponseDTO(categoria.getId(), categoria.getNome());
     }
 
-    public ProdutoResponseDTO paraResponse(Produto p, boolean temImagem, boolean disponivel) {
+    /** @param paraEquipe o estoque mínimo é dado interno: o público recebe null */
+    public ProdutoResponseDTO paraResponse(Produto p, boolean temImagem, boolean disponivel, boolean paraEquipe) {
         return new ProdutoResponseDTO(p.getId(), p.getNome(), p.getDescricao(), paraResponse(p.getCategoria()),
                 p.getCodigoBarras(), p.getEspecie(), p.getTipoVenda(), p.getPreco(), p.isExigeReceita(),
-                p.isControlaValidade(), p.getEstoqueMinimo(), p.isAtivo(), temImagem, disponivel);
+                p.isControlaValidade(), paraEquipe ? p.getEstoqueMinimo() : null, p.isAtivo(), temImagem, disponivel);
     }
 
     public LoteResponseDTO paraResponse(Lote lote) {

@@ -7,7 +7,7 @@ import Modal from '../components/Modal';
 import FormProduto from '../components/Produto/FormProduto';
 import FotoProduto from '../components/Produto/FotoProduto';
 import { useAuth } from '../context/AuthContext';
-import { formatarData, formatarMoeda, formatarPreco, formatarQuantidade, paraUnidadeBase } from '../utils/formatacao';
+import { formatarData, formatarMoeda, formatarPreco, formatarQuantidade, lerDecimal, paraUnidadeBase } from '../utils/formatacao';
 import '../styles/estoque.css';
 
 /** Tela "Novo produto": só o formulário; depois de salvar vai para a ficha do produto. */
@@ -44,7 +44,7 @@ function FormEntrada({ produto, onFeito }: { produto: Produto; onFeito: (e: Esto
     setErro('');
     const base = paraUnidadeBase(quantidade, produto.tipoVenda);
     if (base === null) return setErro(produto.tipoVenda === 'GRANEL' ? 'Quantidade em kg, por exemplo 15 ou 2,5.' : 'Quantidade em unidades inteiras.');
-    const custoNumero = custo.trim() ? Number(custo.replace(/\./g, '').replace(',', '.')) : null;
+    const custoNumero = custo.trim() ? lerDecimal(custo) : null;
     if (custoNumero !== null && (!Number.isFinite(custoNumero) || custoNumero < 0)) return setErro('Custo inválido.');
     setEnviando(true);
     try {
@@ -86,7 +86,7 @@ function FormEntrada({ produto, onFeito }: { produto: Produto; onFeito: (e: Esto
       )}
       {!ajuste && (
         <div className="campo">
-          <label htmlFor="e-custo">Custo por {produto.tipoVenda === 'GRANEL' ? 'grama' : 'unidade'} (R$, opcional)</label>
+          <label htmlFor="e-custo">Custo por {produto.tipoVenda === 'GRANEL' ? 'kg' : 'unidade'} (R$, opcional)</label>
           <input id="e-custo" inputMode="decimal" value={custo} onChange={(e) => setCusto(e.target.value)} />
         </div>
       )}
@@ -240,7 +240,7 @@ export default function ProdutoEstoque() {
           </p>
           <p className="saldo" aria-label="Saldo">
             Saldo: <strong>{formatarQuantidade(estoque.saldo, produto.tipoVenda)}</strong>
-            <small> (mínimo {formatarQuantidade(produto.estoqueMinimo, produto.tipoVenda)})</small>
+            <small> (mínimo {formatarQuantidade(produto.estoqueMinimo ?? 0, produto.tipoVenda)})</small>
           </p>
           {podeMovimentar && (
             <div className="acoes">

@@ -75,8 +75,18 @@ export function formatarQuantidade(quantidade: number, tipoVenda: 'UNIDADE' | 'G
  * Converte o que a pessoa digitou para a unidade base. Granel: "1,5" (kg) vira 1500 (gramas).
  * Devolve null se não for um número positivo válido.
  */
+/**
+ * Lê um número digitado. Com vírgula, é o jeito brasileiro ("1.234,5"): ponto é milhar.
+ * Sem vírgula, o ponto é a casa decimal ("1.5"), porque muito teclado de celular só oferece ponto.
+ */
+export function lerDecimal(digitado: string): number {
+  const t = digitado.trim();
+  if (t === '') return NaN;
+  return Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t);
+}
+
 export function paraUnidadeBase(digitado: string, tipoVenda: 'UNIDADE' | 'GRANEL'): number | null {
-  const n = Number(digitado.trim().replace(/\./g, '').replace(',', '.'));
+  const n = lerDecimal(digitado);
   if (!Number.isFinite(n) || n <= 0) return null;
   if (tipoVenda === 'UNIDADE') return Number.isInteger(n) ? n : null;
   return Math.round(n * 1000);

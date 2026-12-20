@@ -9,6 +9,7 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 public interface LoteRepository extends JpaRepository<Lote, Long> {
 
@@ -31,6 +32,13 @@ public interface LoteRepository extends JpaRepository<Lote, Long> {
             from Lote l where l.produto.id in :ids group by l.produto.id
             """)
     List<ResumoEstoque> resumir(@Param("ids") Collection<Long> ids);
+
+    /** Produtos que têm saldo em algum lote ainda na validade (vencido não conta como disponível). */
+    @Query("""
+            select distinct l.produto.id from Lote l
+            where l.produto.id in :ids and l.quantidadeAtual > 0 and (l.validade is null or l.validade >= :hoje)
+            """)
+    Set<Long> idsDisponiveis(@Param("ids") Collection<Long> ids, @Param("hoje") LocalDate hoje);
 
     /** Lotes com saldo que vencem até a data (vencidos incluídos). */
     @Query("""

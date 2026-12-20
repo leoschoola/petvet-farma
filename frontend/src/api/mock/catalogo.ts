@@ -92,12 +92,15 @@ function saldo(db: EstoqueDb, produtoId: number) {
   return db.lotes.filter((l) => l.produtoId === produtoId).reduce((s, l) => s + l.quantidade, 0);
 }
 
-function produtoDto(db: EstoqueDb, p: ProdutoDb) {
+/** Como na API: estoque mínimo só para a equipe; disponível só conta lote dentro da validade. */
+function produtoDto(db: EstoqueDb, p: ProdutoDb, paraEquipe: boolean) {
+  const hoje = hojeIso();
   return {
     id: p.id, nome: p.nome, descricao: p.descricao, categoria: CATEGORIAS.find((c) => c.id === p.categoriaId),
     codigoBarras: p.codigoBarras, especie: p.especie, tipoVenda: p.tipoVenda, preco: p.preco, exigeReceita: p.exigeReceita,
-    controlaValidade: p.controlaValidade, estoqueMinimo: p.estoqueMinimo, ativo: p.ativo, temImagem: temImagemMock(p.id),
-    disponivel: saldo(db, p.id) > 0,
+    controlaValidade: p.controlaValidade, estoqueMinimo: paraEquipe ? p.estoqueMinimo : null, ativo: p.ativo,
+    temImagem: temImagemMock(p.id),
+    disponivel: db.lotes.some((l) => l.produtoId === p.id && l.quantidade > 0 && (!l.validade || l.validade >= hoje)),
   };
 }
 
@@ -150,14 +153,14 @@ export async function rotearCatalogo(db: EstoqueDb, metodo: string, caminho: str
     const incluirInativos = busca.get('incluirInativos') === 'true' && ehEquipe;
     const categoria = busca.get('categoriaId');
     return f.json(200, buscar(db, (busca.get('busca') ?? '').trim(), categoria ? Number(categoria) : null, !incluirInativos)
-      .map((p) => produtoDto(db, p)));
+      .map((p) => produtoDto(db, p, ehEquipe)));
   }
 
   if ((m = caminho.match(/^\/produtos\/codigo\/(.+)$/)) && metodo === 'GET') {
     f.exigirPerfil(...EQUIPE);
     const p = db.produtos.find((x) => x.codigoBarras === decodeURIComponent(m![1]).trim());
     if (!p) throw f.erro(404, 'nenhum produto com esse código de barras');
-    return f.json(200, produtoDto(db, p));
+    return f.json(200, produtoDto(db, p, ehEquipe));
   }
 
   if ((m = caminho.match(/^\/produtos\/(\d+)\/preco$/)) && metodo === 'GET') {
@@ -166,7 +169,7 @@ export async function rotearCatalogo(db: EstoqueDb, metodo: string, caminho: str
     if (!Number.isInteger(quantidade)) throw f.erro(400, 'valor inválido para o parâmetro quantidade');
     if (quantidade <= 0) throw f.erro(422, 'a quantidade precisa ser maior que zero');
     const p = db.produtos.find((x) => x.id === Number(m![1]));
-    if (!p) throw f.erro(404, 'produto não encontrado');
+    if (!p || (!p.ativo && !ehEquipe)) throw f.erro(404, 'produto não encontrado');
     // Centavos inteiros: evita o erro de ponto flutuante e arredonda meio centavo para cima (HALF_UP).
     const centavos = p.tipoVenda === 'GRANEL'
       ? Math.round((Math.round(p.preco * 100) * quantidade) / 1000 + 1e-9)
@@ -196,7 +199,7 @@ export async function rotearCatalogo(db: EstoqueDb, metodo: string, caminho: str
     const p = db.produtos.find((x) => x.id === Number(m![1]));
     if (metodo === 'GET') {
       if (!p || (!p.ativo && !ehEquipe)) throw f.erro(404, 'produto não encontrado');
-      return f.json(200, produtoDto(db, p));
+      return f.json(200, produtoDto(db, p, ehEquipe));
     }
     if (metodo === 'PUT') {
       // Ordem da API: login (filtro) → @Valid do corpo (400) → @PreAuthorize (403) → service.
@@ -212,7 +215,7 @@ export async function rotearCatalogo(db: EstoqueDb, metodo: string, caminho: str
       if (!CATEGORIAS.some((c) => c.id === corpo.categoriaId)) throw f.erro(422, 'categoria não encontrada');
       Object.assign(p, dadosProduto(corpo), { ativo: typeof corpo.ativo === 'boolean' ? corpo.ativo : p.ativo });
       f.salvar();
-      return f.json(200, produtoDto(db, p));
+      return f.json(200, produtoDto(db, p, ehEquipe));
     }
   }
 
@@ -226,7 +229,7 @@ export async function rotearCatalogo(db: EstoqueDb, metodo: string, caminho: str
     const novo: ProdutoDb = { id: proximoId(db.produtos), ...dadosProduto(corpo), tipoVenda: corpo.tipoVenda as TipoVenda, ativo: true };
     db.produtos.push(novo);
     f.salvar();
-    return f.json(201, produtoDto(db, novo));
+    return f.json(201, produtoDto(db, novo, ehEquipe));
   }
 
   if (!caminho.startsWith('/estoque')) return null;
@@ -256,7 +259,8 @@ export async function rotearCatalogo(db: EstoqueDb, metodo: string, caminho: str
       .filter((l) => l.quantidade > 0 && l.validade && l.validade <= limite && db.produtos.find((p) => p.id === l.produtoId)?.ativo)
       .sort((a, b) => (a.validade as string).localeCompare(b.validade as string))
       .map((l) => ({
-        produtoId: l.produtoId, produto: db.produtos.find((p) => p.id === l.produtoId)?.nome, loteId: l.id, lote: l.codigo,
+        produtoId: l.produtoId, produto: db.produtos.find((p) => p.id === l.produtoId)?.nome,
+        tipoVenda: db.produtos.find((p) => p.id === l.produtoId)?.tipoVenda, loteId: l.id, lote: l.codigo,
         validade: l.validade, dias: diasAte(l.validade as string), quantidade: l.quantidade,
       }));
     const reposicao = buscar(db, '', null, false).map((p) => itemDto(db, p)).filter((i) => i.ativo && i.abaixoDoMinimo);
@@ -280,7 +284,7 @@ export async function rotearCatalogo(db: EstoqueDb, metodo: string, caminho: str
     if (tipo !== 'ENTRADA' && tipo !== 'AJUSTE_POSITIVO') throw f.erro(422, 'entrada aceita só ENTRADA ou AJUSTE_POSITIVO');
     const motivo = texto(corpo.motivo) || null;
     if (tipo === 'AJUSTE_POSITIVO' && !motivo) throw f.erro(422, 'ajuste precisa de motivo');
-    const lote = loteDaEntrada(db, p, texto(corpo.lote) || null, texto(corpo.validade) || null, f);
+    const lote = loteDaEntrada(db, p, texto(corpo.lote) || null, texto(corpo.validade) || null, tipo, f);
     movimentar(db, lote, tipo, qtd as number, typeof corpo.custoUnitario === 'number' ? corpo.custoUnitario : null, motivo, quem.id);
     f.salvar();
     return f.json(201, detalhe(db, p, f));
@@ -337,7 +341,8 @@ function dadosProduto(c: Record<string, unknown>) {
   };
 }
 
-function loteDaEntrada(db: EstoqueDb, p: ProdutoDb, codigoInformado: string | null, validadeInformada: string | null, f: Ferramentas): LoteDb {
+function loteDaEntrada(db: EstoqueDb, p: ProdutoDb, codigoInformado: string | null, validadeInformada: string | null,
+  tipo: TipoMovimentacao, f: Ferramentas): LoteDb {
   let codigo = codigoInformado;
   let validade = validadeInformada;
   if (p.controlaValidade) {
@@ -346,7 +351,8 @@ function loteDaEntrada(db: EstoqueDb, p: ProdutoDb, codigoInformado: string | nu
     codigo = SEM_LOTE;
     validade = null;
   }
-  if (validade && validade < hojeIso()) throw f.erro(422, 'a validade já passou, confira a data');
+  // Recontagem (AJUSTE_POSITIVO) pode achar unidades de lote vencido; compra nova não.
+  if (tipo === 'ENTRADA' && validade && validade < hojeIso()) throw f.erro(422, 'a validade já passou, confira a data');
   const final = (codigo as string).toUpperCase();
   const existente = db.lotes.find((l) => l.produtoId === p.id && l.codigo === final);
   if (existente) {
@@ -374,7 +380,7 @@ function detalhe(db: EstoqueDb, p: ProdutoDb, f: Ferramentas) {
   const lotes = db.lotes.filter((l) => l.produtoId === p.id)
     .sort((a, b) => (a.validade ?? '9999').localeCompare(b.validade ?? '9999') || a.id - b.id);
   return {
-    produto: produtoDto(db, p),
+    produto: produtoDto(db, p, true),
     saldo: lotes.reduce((s, l) => s + l.quantidade, 0),
     lotes: lotes.filter((l) => l.quantidade > 0).map((l) => ({ id: l.id, codigo: l.codigo, validade: l.validade, quantidade: l.quantidade })),
     movimentacoes: db.movimentacoes.filter((x) => x.produtoId === p.id)

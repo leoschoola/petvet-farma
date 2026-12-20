@@ -22,10 +22,10 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.time.Duration;
 import java.util.List;
 
 /** Catálogo: leitura pública (vitrine da loja online), escrita só para dono e funcionário. */
@@ -102,12 +102,18 @@ public class ProdutoController {
 
     @GetMapping("/produtos/{id}/imagem")
     @Operation(summary = "Foto do produto (pública)")
-    public ResponseEntity<byte[]> imagem(@PathVariable Long id) {
+    public ResponseEntity<byte[]> imagem(@PathVariable Long id, WebRequest requisicao) {
         ProdutoImagem imagem = imagemService.buscar(id);
+        // ETag = "impressão digital" da foto. O navegador guarda a foto e, na próxima vez, pergunta
+        // "ainda é esta?" (If-None-Match). Se for, a resposta é 304 sem corpo; se a foto mudou, vem a nova.
+        String etag = ImagemProdutoService.etag(imagem.getConteudo());
+        if (requisicao.checkNotModified(etag)) {
+            return null; // o Spring já montou o 304
+        }
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(imagem.getTipo()))
-                // O front pede com ?v=<data da foto>: trocar a foto muda a URL, então pode guardar 1 dia.
-                .cacheControl(CacheControl.maxAge(Duration.ofDays(1)).cachePublic())
+                .cacheControl(CacheControl.noCache())
+                .eTag(etag)
                 .header("X-Content-Type-Options", "nosniff")
                 .body(imagem.getConteudo());
     }

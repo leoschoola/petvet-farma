@@ -18,10 +18,10 @@ import br.com.petvetfarma.api.security.UsuarioLogadoService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 /** Produtos e categorias: o que a loja vende e por quanto. Quantidades ficam no EstoqueService. */
 @Service
@@ -33,11 +33,13 @@ public class CatalogoService {
     private final LoteRepository loteRepository;
     private final ProdutoMapper mapper;
     private final UsuarioLogadoService usuarioLogadoService;
+    private final Clock relogio;
 
     public CatalogoService(ProdutoRepository produtoRepository, CategoriaRepository categoriaRepository,
                            ProdutoImagemRepository imagemRepository, LoteRepository loteRepository,
-                           ProdutoMapper mapper, UsuarioLogadoService usuarioLogadoService) {
+                           ProdutoMapper mapper, UsuarioLogadoService usuarioLogadoService, Clock relogio) {
         this.usuarioLogadoService = usuarioLogadoService;
+        this.relogio = relogio;
         this.produtoRepository = produtoRepository;
         this.categoriaRepository = categoriaRepository;
         this.imagemRepository = imagemRepository;
@@ -71,11 +73,19 @@ public class CatalogoService {
 
     @Transactional(readOnly = true)
     public ProdutoResponseDTO buscarPorId(Long id) {
+        return paraResponse(List.of(buscarVisivel(id))).getFirst();
+    }
+
+    /**
+     * Produto que quem chamou pode ver: inativo some para o público (404), como se não existisse.
+     * Vale para todas as rotas públicas do produto (dados, preço e foto).
+     */
+    Produto buscarVisivel(Long id) {
         Produto produto = buscarEntidade(id);
         if (!produto.isAtivo() && !ehEquipe()) {
             throw new RecursoNaoEncontradoException("produto não encontrado");
         }
-        return paraResponse(List.of(produto)).getFirst();
+        return produto;
     }
 
     @Transactional
@@ -114,7 +124,7 @@ public class CatalogoService {
         if (quantidade <= 0) {
             throw new RegraNegocioException("a quantidade precisa ser maior que zero");
         }
-        Produto produto = buscarEntidade(id);
+        Produto produto = buscarVisivel(id);
         return new PrecoResponseDTO(produto.getId(), quantidade, produto.precoPara(quantidade));
     }
 
@@ -127,18 +137,17 @@ public class CatalogoService {
                 .orElseThrow(() -> new RecursoNaoEncontradoException("produto não encontrado"));
     }
 
-    /** Monta as respostas com 2 consultas no total (fotos e saldos), seja 1 produto ou 100. */
+    /** Monta as respostas com 2 consultas no total (fotos e disponibilidade), seja 1 produto ou 100. */
     private List<ProdutoResponseDTO> paraResponse(List<Produto> produtos) {
         if (produtos.isEmpty()) {
             return List.of();
         }
         List<Long> ids = produtos.stream().map(Produto::getId).toList();
         Set<Long> comImagem = imagemRepository.idsComImagem(ids);
-        Map<Long, Long> saldos = loteRepository.resumir(ids).stream()
-                .collect(Collectors.toMap(LoteRepository.ResumoEstoque::getProdutoId,
-                        LoteRepository.ResumoEstoque::getSaldo));
+        Set<Long> disponiveis = loteRepository.idsDisponiveis(ids, LocalDate.now(relogio));
+        boolean paraEquipe = ehEquipe();
         return produtos.stream()
-                .map(p -> mapper.paraResponse(p, comImagem.contains(p.getId()), saldos.getOrDefault(p.getId(), 0L) > 0))
+                .map(p -> mapper.paraResponse(p, comImagem.contains(p.getId()), disponiveis.contains(p.getId()), paraEquipe))
                 .toList();
     }
 

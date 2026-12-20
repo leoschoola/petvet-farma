@@ -87,7 +87,7 @@ public class EstoqueService {
         if (tipo == TipoMovimentacao.AJUSTE_POSITIVO && texto(dto.motivo()) == null) {
             throw new RegraNegocioException("ajuste precisa de motivo");
         }
-        Lote lote = loteDaEntrada(produto, dto.lote(), dto.validade());
+        Lote lote = loteDaEntrada(produto, dto.lote(), dto.validade(), tipo);
         movimentacaoRepository.save(new MovimentacaoEstoque(lote, tipo, dto.quantidade(), dto.custoUnitario(),
                 texto(dto.motivo()), usuarioAtual(), agora()));
         return detalhar(produto);
@@ -159,7 +159,8 @@ public class EstoqueService {
         }
         LocalDate hoje = LocalDate.now(relogio);
         List<AlertaValidadeDTO> validade = loteRepository.vencendoAte(hoje.plusDays(dias)).stream()
-                .map(l -> new AlertaValidadeDTO(l.getProduto().getId(), l.getProduto().getNome(), l.getId(),
+                .map(l -> new AlertaValidadeDTO(l.getProduto().getId(), l.getProduto().getNome(),
+                        l.getProduto().getTipoVenda(), l.getId(),
                         l.getCodigo(), l.getValidade(), ChronoUnit.DAYS.between(hoje, l.getValidade()),
                         l.getQuantidadeAtual()))
                 .toList();
@@ -201,7 +202,7 @@ public class EstoqueService {
         return itens;
     }
 
-    private Lote loteDaEntrada(Produto produto, String codigoInformado, LocalDate validade) {
+    private Lote loteDaEntrada(Produto produto, String codigoInformado, LocalDate validade, TipoMovimentacao tipo) {
         String codigo = texto(codigoInformado);
         if (produto.isControlaValidade()) {
             if (codigo == null || validade == null) {
@@ -211,7 +212,9 @@ public class EstoqueService {
             codigo = Lote.SEM_LOTE;
             validade = null;
         }
-        if (validade != null && validade.isBefore(LocalDate.now(relogio))) {
+        // Compra nova com validade passada é erro de digitação. Já o ajuste de contagem pode achar
+        // unidades de um lote vencido: elas precisam entrar no livro para depois saírem como PERDA.
+        if (tipo == TipoMovimentacao.ENTRADA && validade != null && validade.isBefore(LocalDate.now(relogio))) {
             throw new RegraNegocioException("a validade já passou, confira a data");
         }
         String codigoFinal = codigo.toUpperCase(Locale.ROOT);

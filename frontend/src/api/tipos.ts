@@ -111,7 +111,8 @@ export interface Produto {
   preco: number;
   exigeReceita: boolean;
   controlaValidade: boolean;
-  estoqueMinimo: number;
+  /** Dado interno: só vem para a equipe (null no catálogo público). */
+  estoqueMinimo: number | null;
   ativo: boolean;
   temImagem: boolean;
   disponivel: boolean;
@@ -172,6 +173,7 @@ export interface EstoqueProduto {
 export interface AlertaValidade {
   produtoId: number;
   produto: string;
+  tipoVenda: TipoVenda;
   loteId: number;
   lote: string;
   validade: string;

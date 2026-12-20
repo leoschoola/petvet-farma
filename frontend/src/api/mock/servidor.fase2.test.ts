@@ -30,6 +30,7 @@ describe('servidor mock: regras da Fase 2 iguais às da API', () => {
     expect(produtos.length).toBe(2);
     expect(produtos[0]).not.toHaveProperty('saldo');
     expect(produtos[0]).not.toHaveProperty('custoUnitario');
+    expect(produtos[0].estoqueMinimo).toBeNull();
   });
 
   it('calcula o preço do granel por gramas (350 g de R$ 24,90/kg = R$ 8,72)', async () => {
@@ -124,6 +125,7 @@ describe('servidor mock: regras da Fase 2 iguais às da API', () => {
     const alertas = await (await responderMock('/estoque/alertas?dias=30', get(bruno))).json();
     const vencido = alertas.validade.find((a: { lote: string }) => a.lote === 'VG118');
     expect(vencido.dias).toBe(-5);
+    expect(vencido.tipoVenda).toBe('UNIDADE');
     expect(alertas.reposicao.map((i: { nome: string }) => i.nome)).toContain('Areia higiênica 4 kg');
   });
 });

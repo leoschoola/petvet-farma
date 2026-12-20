@@ -1,4 +1,4 @@
-import { formatarCep, formatarMoeda, formatarPreco, formatarQuantidade, formatarTelefone, paraUnidadeBase } from './formatacao';
+import { formatarCep, formatarMoeda, lerDecimal, formatarPreco, formatarQuantidade, formatarTelefone, paraUnidadeBase } from './formatacao';
 
 describe('formatarTelefone', () => {
   it('formata fixo com DDD', () => {
@@ -46,6 +46,13 @@ describe('formatações da Fase 1', () => {
 });
 
 describe('dinheiro e quantidades da Fase 2', () => {
+  it('lê decimal com vírgula ou ponto', () => {
+    expect(lerDecimal('12,50')).toBe(12.5);
+    expect(lerDecimal('12.50')).toBe(12.5);
+    expect(lerDecimal('1.234,56')).toBe(1234.56);
+    expect(Number.isNaN(lerDecimal(''))).toBe(true);
+  });
+
   it('formata moeda e preço por kg no granel', () => {
     expect(formatarMoeda(8.72)).toBe('R$ 8,72');
     expect(formatarPreco(24.9, 'GRANEL')).toBe('R$ 24,90/kg');
@@ -66,5 +73,8 @@ describe('dinheiro e quantidades da Fase 2', () => {
     expect(paraUnidadeBase('1,5', 'UNIDADE')).toBeNull();
     expect(paraUnidadeBase('0', 'GRANEL')).toBeNull();
     expect(paraUnidadeBase('abc', 'UNIDADE')).toBeNull();
+    // Teclado de celular com ponto: "1.5" é 1,5 kg, não 15 kg.
+    expect(paraUnidadeBase('1.5', 'GRANEL')).toBe(1500);
+    expect(paraUnidadeBase('1.250,5', 'GRANEL')).toBe(1250500);
   });
 });
