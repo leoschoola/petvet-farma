@@ -65,8 +65,8 @@ cd frontend && npx playwright test        # E2E no modo mock, desktop e celular
 | Fase | Entrega | Status |
 |---|---|---|
 | 0 | Fundação: monorepo, erros padronizados, Flyway, Swagger, CI, dados da loja, front com modo mock | ✅ |
-| 1 | Acesso (JWT, 4 perfis), clientes com CPF/CEP/LGPD, pets | |
-| 2 | Catálogo, estoque como livro-razão, lotes e validade (FEFO), granel por kg | |
+| 1 | Acesso (JWT, 4 perfis), clientes com CPF/CEP/LGPD, pets | ✅ |
+| 2 | Catálogo, estoque como livro-razão, lotes e validade (FEFO), granel por kg | ✅ |
 | 3 | Balcão e caixa diário | |
 | 4 | Loja online, reserva com sinal e trava pessimista, entrega em 3 km | |
 | 5 | Clínica: prontuário SOAP, vacinas, receitas, termos, exames terceirizados | |
