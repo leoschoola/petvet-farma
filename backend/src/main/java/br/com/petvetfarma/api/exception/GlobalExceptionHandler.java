@@ -17,6 +17,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -104,6 +105,13 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> tratarCorpoInvalido(HttpMessageNotReadableException exception,
                                                              HttpServletRequest request) {
         return responder(HttpStatus.BAD_REQUEST, "corpo da requisição inválido ou mal formatado", request);
+    }
+
+    // Sem este handler, o Spring responderia em inglês ("Required parameter ... is not present").
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ErrorResponse> tratarParametroAusente(MissingServletRequestParameterException exception,
+                                                                HttpServletRequest request) {
+        return responder(HttpStatus.BAD_REQUEST, "parâmetro obrigatório ausente: " + exception.getParameterName(), request);
     }
 
     @ExceptionHandler(TypeMismatchException.class)

@@ -26,8 +26,16 @@ banco**: um funcionário desativado perde o acesso na hora, sem esperar o token 
 1. Por perfil: `@PreAuthorize("hasAnyRole('DONO','FUNCIONARIO','VETERINARIO')")` no controller.
 2. Por posse: o service confere "esse pet é seu?" e lança `AcessoNegadoException` (403).
 
-**Proteção contra força bruta.** Cinco senhas erradas do mesmo IP para o mesmo email bloqueiam o login
-por 15 minutos (429 com `Retry-After`). Contadores em memória: basta para uma instância.
+**Proteção contra força bruta.** Dois limites, por 15 minutos (429 com `Retry-After`):
+5 tentativas do mesmo IP para o mesmo email e 20 tentativas para o mesmo email vindas de qualquer IP.
+A tentativa é contada antes de conferir a senha, de forma atômica, para que requisições em paralelo
+não passem todas pela checagem. Contadores num cache Caffeine com tamanho máximo (memória limitada).
+Em produção o IP vem do `X-Forwarded-For` só através de proxies confiáveis
+(`server.forward-headers-strategy=native`), senão o cliente trocaria o IP a cada tentativa.
+Risco aceito: com o limite por email, um atacante consegue trancar uma conta por 15 minutos.
+
+**Senha.** De 8 caracteres a 72 bytes em UTF-8 (`@Senha`): o BCrypt só usa os primeiros 72 bytes e o
+Spring Security 7 recusa senha maior. "ç" e "ã" contam 2 bytes.
 
 **Primeiro dono.** Criado na subida a partir de `DONO_EMAIL` e `DONO_SENHA` (nunca há senha no código).
 Os demais membros da equipe são cadastrados pelo dono em `/equipe`.
@@ -44,5 +52,8 @@ fica inativo, porque o prontuário (fase 5) precisa ser guardado por 5 anos.
 - **Cliente do balcão que cria conta no app:** se o CPF já existe sem conta, o cadastro pelo app responde
   409 e orienta a ativar a conta na loja. Ligar automaticamente deixaria qualquer pessoa que souber um
   CPF ver os pets e o endereço de outra. Ativação pelo balcão fica para quando houver envio de código.
+- **Cadastro revela se um CPF ou email já existe:** o 409 do `/auth/cadastro` diz "cpf já cadastrado na
+  loja". Isso confirma que uma pessoa é cliente da loja. Aceito por agora, porque o cliente precisa saber
+  que deve ativar a conta no balcão; a fase 7 adiciona limite de requisições no cadastro.
 - **Exclusão (LGPD) com anonimização:** entra na fase 5, junto com o prontuário que precisa ser mantido.
 - **Recuperação de senha:** depende de envio de email; fica como próximo passo.

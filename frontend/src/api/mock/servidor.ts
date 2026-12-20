@@ -181,6 +181,10 @@ function logado(db: Banco, cabecalhos: Headers): UsuarioDb | null {
 
 const ehEquipe = (u: UsuarioDb) => u.perfil !== 'CLIENTE';
 
+/** Igual ao @Senha da API: 8 caracteres a 72 bytes (limite do BCrypt; "ç" ocupa 2 bytes). */
+const SENHA_RUIM = 'a senha precisa ter de 8 a 72 caracteres (letras com acento contam 2)';
+const senhaValida = (senha: string) => senha.length >= 8 && new TextEncoder().encode(senha).length <= 72;
+
 function exigirLogin(u: UsuarioDb | null): UsuarioDb {
   if (!u) throw new ErroHttp(401, 'autenticação necessária');
   return u;
@@ -210,7 +214,8 @@ function petComPermissao(db: Banco, u: UsuarioDb | null, id: number): PetDb {
   return pet;
 }
 
-function validarPet(corpo: Corpo) {
+/** Mesma ordem da API: 1) @Valid do corpo (400), 2) posse (403/404), 3) regras do service (422). */
+function validarCorpoPet(corpo: Corpo) {
   const hoje = new Date().toISOString().slice(0, 10);
   const nascimento = texto(corpo.dataNascimento);
   validar([
@@ -220,6 +225,10 @@ function validarPet(corpo: Corpo) {
     ['dataNascimento', !nascimento, 'não deve ser nulo'],
     ['dataNascimento', !!nascimento && nascimento > hoje, 'a data de nascimento não pode ser no futuro'],
   ]);
+}
+
+function regrasPet(corpo: Corpo) {
+  const nascimento = texto(corpo.dataNascimento);
   const raca = RACAS.find((r) => r.id === Number(corpo.racaId));
   if (!raca) throw new ErroHttp(422, 'raça não encontrada');
   const limite = new Date();
@@ -245,13 +254,18 @@ async function rotear(db: Banco, metodo: string, caminho: string, busca: URLSear
 
   if (caminho === '/racas' && metodo === 'GET') {
     const especie = busca.get('especie');
+    if (especie === null) throw new ErroHttp(400, 'parâmetro obrigatório ausente: especie');
     if (especie !== 'CAO' && especie !== 'GATO') throw new ErroHttp(400, 'valor inválido para o parâmetro especie');
     return json(200, RACAS.filter((r) => r.especie === especie).sort((a, b) => a.nome.localeCompare(b.nome)));
   }
 
   if (caminho === '/auth/login' && metodo === 'POST') {
-    validar([['email', !texto(corpo.email), BRANCO], ['senha', !texto(corpo.senha), BRANCO]]);
+    validar([
+      ['email', !texto(corpo.email), BRANCO], ['email', !!texto(corpo.email) && !emailValido(texto(corpo.email)), EMAIL_RUIM],
+      ['senha', !texto(corpo.senha), BRANCO],
+    ]);
     const email = texto(corpo.email).toLowerCase();
+    // A API usa IP + email (5) e só email (20). Aqui não há IP: o mock é um navegador só.
     const chave = email;
     const registro = db.tentativas[chave];
     if (registro?.bloqueadoAte && Date.now() < registro.bloqueadoAte) {
@@ -276,7 +290,7 @@ async function rotear(db: Banco, metodo: string, caminho: string, busca: URLSear
     validar([
       ['nome', !texto(corpo.nome), BRANCO],
       ['email', !email, BRANCO], ['email', !!email && !emailValido(email), EMAIL_RUIM],
-      ['senha', !senha, BRANCO], ['senha', !!senha && (senha.length < 8 || senha.length > 72), 'a senha precisa ter de 8 a 72 caracteres'],
+      ['senha', !senha, BRANCO], ['senha', !!senha && !senhaValida(senha), SENHA_RUIM],
       ['cpf', !texto(corpo.cpf), BRANCO], ['cpf', !!texto(corpo.cpf) && !cpfValido(texto(corpo.cpf)), 'cpf inválido'],
       ['telefone', !texto(corpo.telefone), BRANCO], ['telefone', !!texto(corpo.telefone) && !telefoneValido(corpo.telefone), 'telefone inválido'],
       ...regrasEndereco(corpo.endereco as Endereco),
@@ -308,7 +322,7 @@ async function rotear(db: Banco, metodo: string, caminho: string, busca: URLSear
     validar([
       ['nome', !texto(corpo.nome), BRANCO],
       ['email', !email, BRANCO], ['email', !!email && !emailValido(email), EMAIL_RUIM],
-      ['senha', !senha, BRANCO], ['senha', !!senha && (senha.length < 8 || senha.length > 72), 'a senha precisa ter de 8 a 72 caracteres'],
+      ['senha', !senha, BRANCO], ['senha', !!senha && !senhaValida(senha), SENHA_RUIM],
       ['perfil', !corpo.perfil, 'não deve ser nulo'],
     ]);
     const perfil = corpo.perfil as Perfil;
@@ -369,16 +383,18 @@ async function rotear(db: Banco, metodo: string, caminho: string, busca: URLSear
   }
 
   if ((m = caminho.match(/^\/clientes\/(\d+)$/))) {
-    const cliente = clienteComPermissao(db, quem, Number(m[1]));
-    if (metodo === 'GET') return json(200, clienteDto(cliente));
+    const email = texto(corpo.email).toLowerCase();
     if (metodo === 'PUT') {
-      const email = texto(corpo.email).toLowerCase();
       validar([
         ['nome', !texto(corpo.nome), BRANCO],
         ['telefone', !texto(corpo.telefone), BRANCO], ['telefone', !!texto(corpo.telefone) && !telefoneValido(corpo.telefone), 'telefone inválido'],
         ['email', !!email && !emailValido(email), EMAIL_RUIM],
         ...regrasEndereco(corpo.endereco as Endereco),
       ]);
+    }
+    const cliente = clienteComPermissao(db, quem, Number(m[1]));
+    if (metodo === 'GET') return json(200, clienteDto(cliente));
+    if (metodo === 'PUT') {
       Object.assign(cliente, {
         nome: texto(corpo.nome), telefone: digitos(corpo.telefone), email: email || null,
         endereco: normalizarEndereco(corpo.endereco as Endereco), ...consentimento(cliente, corpo.consentimentoWhatsapp === true),
@@ -389,12 +405,13 @@ async function rotear(db: Banco, metodo: string, caminho: string, busca: URLSear
   }
 
   if ((m = caminho.match(/^\/clientes\/(\d+)\/pets$/))) {
+    if (metodo === 'POST') validarCorpoPet(corpo);
     const cliente = clienteComPermissao(db, quem, Number(m[1]));
     if (metodo === 'GET') {
       return json(200, db.pets.filter((p) => p.clienteId === cliente.id && p.ativo).sort((a, b) => a.nome.localeCompare(b.nome)).map(petDto));
     }
     if (metodo === 'POST') {
-      const raca = validarPet(corpo);
+      const raca = regrasPet(corpo);
       const pet: PetDb = {
         id: proximoId(db.pets), clienteId: cliente.id, nome: texto(corpo.nome), especie: raca.especie, racaId: raca.id,
         sexo: corpo.sexo as Sexo, dataNascimento: texto(corpo.dataNascimento), castrado: corpo.castrado === true, ativo: true,
@@ -406,10 +423,11 @@ async function rotear(db: Banco, metodo: string, caminho: string, busca: URLSear
   }
 
   if ((m = caminho.match(/^\/pets\/(\d+)$/))) {
+    if (metodo === 'PUT') validarCorpoPet(corpo);
     const pet = petComPermissao(db, quem, Number(m[1]));
     if (metodo === 'GET') return json(200, petDto(pet));
     if (metodo === 'PUT') {
-      const raca = validarPet(corpo);
+      const raca = regrasPet(corpo);
       if (raca.especie !== pet.especie) throw new ErroHttp(422, 'a raça precisa ser da mesma espécie do pet');
       Object.assign(pet, { nome: texto(corpo.nome), racaId: raca.id, sexo: corpo.sexo, dataNascimento: texto(corpo.dataNascimento), castrado: corpo.castrado === true });
       salvar();

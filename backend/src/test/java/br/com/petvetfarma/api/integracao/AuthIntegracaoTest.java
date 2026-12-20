@@ -41,6 +41,22 @@ class AuthIntegracaoTest extends IntegracaoBase {
     }
 
     @Test
+    void senhaComAcentoAlemDe72BytesResponde400SemErro500() throws Exception {
+        // 40 "ç" = 40 caracteres, mas 80 bytes: passa num @Size(max = 72) e quebraria o BCrypt.
+        String senha = "ç".repeat(40);
+        mockMvc.perform(post("/auth/cadastro").contentType(MediaType.APPLICATION_JSON).content("""
+                {"nome":"Joana","email":"bytes-%s@teste.dev","senha":"%s","cpf":"%s","telefone":"11912345678",
+                 "endereco":%s}
+                """.formatted(System.nanoTime(), senha, CpfFixture.novo(), enderecoJson())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensagem").value(org.hamcrest.Matchers.containsString("letras com acento contam 2")));
+
+        mockMvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(loginJson("ninguem@teste.dev", senha)))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void cadastroComCpfInvalidoResponde400() throws Exception {
         String corpo = """
                 {"nome":"Joana","email":"x-%s@teste.dev","senha":"12345678","cpf":"123.456.789-00",

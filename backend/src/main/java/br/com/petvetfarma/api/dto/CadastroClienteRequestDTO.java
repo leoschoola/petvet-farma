@@ -1,5 +1,7 @@
 package br.com.petvetfarma.api.dto;
 
+import br.com.petvetfarma.api.validacao.Senha;
+
 import br.com.petvetfarma.api.validacao.Cpf;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
@@ -12,7 +14,7 @@ import jakarta.validation.constraints.Size;
 public record CadastroClienteRequestDTO(
         @NotBlank @Size(max = 120) String nome,
         @NotBlank @Email @Size(max = 160) String email,
-        @NotBlank @Size(min = 8, max = 72, message = "a senha precisa ter de 8 a 72 caracteres") String senha,
+        @NotBlank @Senha String senha,
         @NotBlank @Cpf String cpf,
         @NotBlank @Pattern(regexp = "\\(?\\d{2}\\)?\\s?\\d{4,5}-?\\d{4}", message = "telefone inválido") String telefone,
         @NotNull @Valid EnderecoDTO endereco,

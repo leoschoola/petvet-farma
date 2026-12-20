@@ -72,4 +72,19 @@ describe('servidor mock: regras da Fase 1 iguais às da API', () => {
     const lista = await resposta.json();
     expect(lista.map((c: { nome: string }) => c.nome)).toContain('Carlos Lima');
   });
+
+  it('valida o corpo antes da posse, na mesma ordem da API (400 antes de 403)', async () => {
+    const ana = await login('ana@petvetfarma.dev');
+    const outroCliente = (ana.usuario.clienteId ?? 0) + 1;
+    const resposta = await responderMock(`/clientes/${outroCliente}/pets`, post({}, ana.token));
+    expect(resposta.status).toBe(400);
+  });
+
+  it('senha com acento é medida em bytes, como no BCrypt da API', async () => {
+    const resposta = await responderMock('/auth/cadastro', post({
+      nome: 'Joana', email: 'bytes@exemplo.com', senha: 'ç'.repeat(40), cpf: '39053344705', telefone: '11912345678', endereco,
+    }));
+    expect(resposta.status).toBe(400);
+    expect((await resposta.json()).mensagem).toContain('letras com acento contam 2');
+  });
 });

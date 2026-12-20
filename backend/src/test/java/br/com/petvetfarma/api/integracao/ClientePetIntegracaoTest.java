@@ -151,5 +151,8 @@ class ClientePetIntegracaoTest extends IntegracaoBase {
                 .andExpect(jsonPath("$[*].nome", hasItem("SRD (sem raça definida)")));
         mockMvc.perform(get("/racas").param("especie", "PEIXE"))
                 .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/racas"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensagem").value("parâmetro obrigatório ausente: especie"));
     }
 }

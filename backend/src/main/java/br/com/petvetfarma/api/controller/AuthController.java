@@ -31,7 +31,8 @@ public class AuthController {
     @PostMapping("/login")
     @Operation(summary = "Entra com email e senha e recebe o token JWT")
     public LoginResponseDTO login(@Valid @RequestBody LoginRequestDTO dto, HttpServletRequest request) {
-        // getRemoteAddr já considera X-Forwarded-For em produção (server.forward-headers-strategy).
+        // Em produção, getRemoteAddr já é o IP real do cliente, vindo do proxy confiável
+        // (server.forward-headers-strategy=native em application-prod.properties).
         return authService.login(dto, request.getRemoteAddr());
     }
 

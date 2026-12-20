@@ -66,7 +66,8 @@ class AuthServiceTest {
 
         assertThat(resposta.token()).isEqualTo("token");
         assertThat(resposta.usuario().perfil()).isEqualTo(Perfil.FUNCIONARIO);
-        verify(loginTentativas).registrarSucesso("1.1.1.1|bruno@x.com");
+        verify(loginTentativas).registrarTentativa("1.1.1.1", "bruno@x.com");
+        verify(loginTentativas).registrarSucesso("1.1.1.1", "bruno@x.com");
     }
 
     @Test
@@ -76,7 +77,16 @@ class AuthServiceTest {
         assertThatThrownBy(() -> service.login(new LoginRequestDTO("bruno@x.com", "errada"), "1.1.1.1"))
                 .isInstanceOf(CredenciaisInvalidasException.class)
                 .hasMessage("email ou senha inválidos");
-        verify(loginTentativas).registrarFalha("1.1.1.1|bruno@x.com");
+        verify(loginTentativas).registrarTentativa("1.1.1.1", "bruno@x.com");
+        verify(loginTentativas, never()).registrarSucesso(any(), any());
+    }
+
+    @Test
+    void senhaMaiorQue72BytesEhRecusadaSemErro500() {
+        when(usuarioRepository.findByEmail("bruno@x.com")).thenReturn(Optional.of(usuario(true)));
+
+        assertThatThrownBy(() -> service.login(new LoginRequestDTO("bruno@x.com", "ç".repeat(50)), "1.1.1.1"))
+                .isInstanceOf(CredenciaisInvalidasException.class);
     }
 
     @Test

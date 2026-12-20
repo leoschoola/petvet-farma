@@ -50,7 +50,12 @@
 			<artifactId>flyway-database-postgresql</artifactId>
 		</dependency>
 		<!-- JWT: gera e valida os tokens de login. -->
-		<dependency>
+		<!-- Cache em memória com limite de tamanho e expiração (contadores de tentativas de login). -->
+        <dependency>
+            <groupId>com.github.ben-manes.caffeine</groupId>
+            <artifactId>caffeine</artifactId>
+        </dependency>
+        <dependency>
 			<groupId>io.jsonwebtoken</groupId>
 			<artifactId>jjwt-api</artifactId>
 			<version>${jjwt.version}</version>

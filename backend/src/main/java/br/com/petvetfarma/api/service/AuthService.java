@@ -18,6 +18,7 @@ import br.com.petvetfarma.api.security.LoginTentativasService;
 import br.com.petvetfarma.api.security.UsuarioLogado;
 import br.com.petvetfarma.api.security.UsuarioLogadoService;
 import br.com.petvetfarma.api.validacao.Documentos;
+import br.com.petvetfarma.api.validacao.SenhaValidator;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -61,19 +62,19 @@ public class AuthService {
     @Transactional(readOnly = true)
     public LoginResponseDTO login(LoginRequestDTO dto, String ip) {
         String email = normalizarEmail(dto.email());
-        String chave = ip + "|" + email;
-        loginTentativas.verificar(chave);
+        // Conta a tentativa ANTES de conferir a senha (ver LoginTentativasService).
+        loginTentativas.registrarTentativa(ip, email);
 
         Usuario usuario = usuarioRepository.findByEmail(email).orElse(null);
         String hash = usuario != null ? usuario.getSenhaHash() : hashFicticio;
-        boolean senhaConfere = passwordEncoder.matches(dto.senha(), hash);
+        // Senha com mais de 72 bytes nunca foi aceita no cadastro: é errada por definição.
+        boolean senhaConfere = SenhaValidator.cabeNoBcrypt(dto.senha()) && passwordEncoder.matches(dto.senha(), hash);
 
         // Usuário inexistente, senha errada e conta desativada recebem a MESMA resposta.
         if (usuario == null || !senhaConfere || !usuario.isAtivo()) {
-            loginTentativas.registrarFalha(chave);
             throw new CredenciaisInvalidasException();
         }
-        loginTentativas.registrarSucesso(chave);
+        loginTentativas.registrarSucesso(ip, email);
         return new LoginResponseDTO(jwtService.gerarToken(usuario), paraResponse(usuario));
     }
 
