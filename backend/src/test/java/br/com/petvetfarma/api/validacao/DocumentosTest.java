@@ -32,4 +32,19 @@ class DocumentosTest {
         assertThat(Documentos.apenasDigitos("(11) 5851-0836")).isEqualTo("1158510836");
         assertThat(Documentos.apenasDigitos(null)).isNull();
     }
+
+    @Test
+    void gtinAceitaCodigosComDigitoVerificadorCerto() {
+        org.assertj.core.api.Assertions.assertThat(Documentos.gtinValido("7891000000014")).isTrue(); // EAN-13
+        org.assertj.core.api.Assertions.assertThat(Documentos.gtinValido("96385074")).isTrue();      // EAN-8
+        org.assertj.core.api.Assertions.assertThat(Documentos.gtinValido("036000291452")).isTrue();  // UPC-12
+    }
+
+    @Test
+    void gtinRecusaDigitoErradoTamanhoErradoELetras() {
+        org.assertj.core.api.Assertions.assertThat(Documentos.gtinValido("7891000000015")).isFalse();
+        org.assertj.core.api.Assertions.assertThat(Documentos.gtinValido("789100000001")).isFalse();
+        org.assertj.core.api.Assertions.assertThat(Documentos.gtinValido("78910000000A4")).isFalse();
+        org.assertj.core.api.Assertions.assertThat(Documentos.gtinValido(null)).isFalse();
+    }
 }

@@ -1,0 +1,94 @@
+package br.com.petvetfarma.api.model;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import org.hibernate.annotations.Immutable;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+
+/**
+ * Uma linha do livro-razão de estoque. Sem setters e marcada {@code @Immutable}: o Hibernate
+ * nunca gera UPDATE para ela. No banco, um trigger recusa UPDATE e DELETE.
+ *
+ * <p>O construtor é a única forma de criar, e ele também aplica a quantidade no lote:
+ * não existe movimentação sem efeito no saldo, nem saldo mudado sem movimentação.</p>
+ */
+@Entity
+@Immutable
+@Table(name = "movimentacao_estoque")
+public class MovimentacaoEstoque {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "produto_id", nullable = false)
+    private Produto produto;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "lote_id", nullable = false)
+    private Lote lote;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private TipoMovimentacao tipo;
+
+    @Column(nullable = false)
+    private long quantidade;
+
+    @Column(name = "custo_unitario", precision = 12, scale = 2)
+    private BigDecimal custoUnitario;
+
+    @Column(length = 200)
+    private String motivo;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "usuario_id", nullable = false)
+    private Usuario usuario;
+
+    @Column(name = "criado_em", nullable = false)
+    private LocalDateTime criadoEm;
+
+    protected MovimentacaoEstoque() {
+    }
+
+    /**
+     * @param quantidade sempre positiva; o sinal vem do tipo (entrada soma, saída subtrai)
+     */
+    public MovimentacaoEstoque(Lote lote, TipoMovimentacao tipo, long quantidade, BigDecimal custoUnitario,
+                               String motivo, Usuario usuario, LocalDateTime criadoEm) {
+        if (quantidade <= 0) {
+            throw new IllegalArgumentException("quantidade deve ser positiva");
+        }
+        this.lote = lote;
+        this.produto = lote.getProduto();
+        this.tipo = tipo;
+        this.quantidade = tipo.isEntrada() ? quantidade : -quantidade;
+        this.custoUnitario = custoUnitario;
+        this.motivo = motivo;
+        this.usuario = usuario;
+        this.criadoEm = criadoEm;
+        lote.aplicar(this.quantidade);
+    }
+
+    public Long getId() { return id; }
+    public Produto getProduto() { return produto; }
+    public Lote getLote() { return lote; }
+    public TipoMovimentacao getTipo() { return tipo; }
+    public long getQuantidade() { return quantidade; }
+    public BigDecimal getCustoUnitario() { return custoUnitario; }
+    public String getMotivo() { return motivo; }
+    public Usuario getUsuario() { return usuario; }
+    public LocalDateTime getCriadoEm() { return criadoEm; }
+}
