@@ -63,5 +63,6 @@ export function calcularVenda(totaisDosItens: number[], tipoDesconto: TipoDescon
   return { subtotal, desconto, total, valorRecebido: recebido, troco, taxa };
 }
 
-/** Desconto acima de 10% do subtotal? (o funcionário precisa do dono) */
-export const passaDoLimite = (subtotal: number, desconto: number) => desconto * 100 > subtotal * LIMITE_DESCONTO_FUNCIONARIO;
+/** Desconto acima de 10% do subtotal (comparando em centavos já arredondados)? O funcionário precisa do dono. */
+export const passaDoLimite = (subtotal: number, desconto: number) =>
+  desconto > dividir(subtotal * LIMITE_DESCONTO_FUNCIONARIO, 100);

@@ -21,18 +21,24 @@ function Lancamento({ onFeito }: { onFeito: (c: Caixa) => void }) {
   const [valor, setValor] = useState('');
   const [motivo, setMotivo] = useState('');
   const [erro, setErro] = useState('');
+  // Lançamento de caixa não se apaga (é imutável): o botão trava enquanto envia para um duplo clique não gravar dois.
+  const [enviando, setEnviando] = useState(false);
 
   async function enviar(e: FormEvent) {
     e.preventDefault();
+    if (enviando) return;
     setErro('');
     const numero = lerDecimal(valor);
     if (!Number.isFinite(numero) || numero <= 0) return setErro('Informe um valor maior que zero.');
+    setEnviando(true);
     try {
       onFeito(await lancarNoCaixa(tipo, numero, motivo.trim()));
       setValor('');
       setMotivo('');
     } catch (falha) {
       setErro(mensagemDeErro(falha));
+    } finally {
+      setEnviando(false);
     }
   }
 
@@ -54,15 +60,18 @@ function Lancamento({ onFeito }: { onFeito: (c: Caixa) => void }) {
         </div>
       </div>
       {erro && <p role="alert" className="alerta">{erro}</p>}
-      <button type="submit" className="botao botao--contorno">Registrar</button>
+      <button type="submit" className="botao botao--contorno" disabled={enviando}>{enviando ? 'Registrando…' : 'Registrar'}</button>
     </form>
   );
 }
 
-function Fechamento({ caixa, onFechado }: { caixa: Caixa; onFechado: (c: Caixa) => void }) {
+function Fechamento({ caixa, onFechado, onAtualizado }: {
+  caixa: Caixa; onFechado: (c: Caixa) => void; onAtualizado: (c: Caixa) => void;
+}) {
   const [contado, setContado] = useState('');
   const [justificativa, setJustificativa] = useState('');
   const [erro, setErro] = useState('');
+  const [enviando, setEnviando] = useState(false);
   const numero = contado.trim() ? lerDecimal(contado) : NaN;
   const diferenca = Number.isFinite(numero) ? Math.round((numero - caixa.dinheiroEsperado) * 100) / 100 : null;
 
@@ -70,10 +79,20 @@ function Fechamento({ caixa, onFechado }: { caixa: Caixa; onFechado: (c: Caixa) 
     e.preventDefault();
     setErro('');
     if (!Number.isFinite(numero) || numero < 0) return setErro('Informe quanto dinheiro você contou na gaveta.');
+    if (enviando) return;
+    setEnviando(true);
     try {
+      // A tela pode estar aberta desde cedo: confere se entrou venda ou sangria desde então.
+      const atual = await caixaAtual();
+      if (atual && atual.dinheiroEsperado !== caixa.dinheiroEsperado) {
+        onAtualizado(atual);
+        return setErro('Entraram movimentos desde que a tela abriu. Confira o novo valor esperado.');
+      }
       onFechado(await fecharCaixa(numero, justificativa.trim() || null));
     } catch (falha) {
       setErro(mensagemDeErro(falha));
+    } finally {
+      setEnviando(false);
     }
   }
 
@@ -95,7 +114,7 @@ function Fechamento({ caixa, onFechado }: { caixa: Caixa; onFechado: (c: Caixa) 
         </div>
       )}
       {erro && <p role="alert" className="alerta">{erro}</p>}
-      <button type="submit" className="botao">Fechar caixa</button>
+      <button type="submit" className="botao" disabled={enviando}>Fechar caixa</button>
     </form>
   );
 }
@@ -105,6 +124,7 @@ function Taxas() {
   const [textos, setTextos] = useState<Record<string, string>>({});
   const [aviso, setAviso] = useState('');
   const [erro, setErro] = useState('');
+  const [enviando, setEnviando] = useState(false);
   const chave = (t: TaxaCartao) => `${t.forma}-${t.parcelas}`;
 
   useEffect(() => {
@@ -121,10 +141,13 @@ function Taxas() {
     try {
       const novas = taxas.map((t) => ({ ...t, percentual: lerDecimal(textos[chave(t)] ?? '') }));
       if (novas.some((t) => !Number.isFinite(t.percentual))) return setErro('Preencha todas as taxas.');
+      setEnviando(true);
       setTaxas(await salvarTaxas(novas));
       setAviso('Taxas salvas.');
     } catch (falha) {
       setErro(mensagemDeErro(falha));
+    } finally {
+      setEnviando(false);
     }
   }
 
@@ -141,7 +164,7 @@ function Taxas() {
       </div>
       {aviso && <p role="status" className="sucesso">{aviso}</p>}
       {erro && <p role="alert" className="alerta">{erro}</p>}
-      <button type="submit" className="botao botao--contorno" style={{ marginTop: 12 }}>Salvar taxas</button>
+      <button type="submit" className="botao botao--contorno" style={{ marginTop: 12 }} disabled={enviando}>Salvar taxas</button>
     </form>
   );
 }
@@ -256,7 +279,7 @@ export default function CaixaDia() {
         </section>
         <section aria-labelledby="t-fechar" className="bloco">
           <h2 id="t-fechar">Fechar o caixa</h2>
-          <Fechamento caixa={caixa} onFechado={(c) => { setFechado(c); setCaixa(null); if (dono) historicoCaixas().then(setHistorico).catch(() => undefined); }} />
+          <Fechamento caixa={caixa} onAtualizado={(c) => { setCaixa(c); carregarVendas(c); }} onFechado={(c) => { setFechado(c); setCaixa(null); if (dono) historicoCaixas().then(setHistorico).catch(() => undefined); }} />
         </section>
       </div>
 

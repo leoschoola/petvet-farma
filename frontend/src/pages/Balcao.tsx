@@ -141,6 +141,7 @@ export default function Balcao() {
     && passaDoLimite(previa.r.subtotal, previa.r.desconto);
 
   async function finalizar() {
+    if (enviando) return; // duplo clique não registra duas vendas
     setErro('');
     if (carrinho.length === 0) return setErro('Passe pelo menos um produto.');
     const invalida = linhas.find((l) => l.base === null);

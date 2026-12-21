@@ -39,5 +39,7 @@ describe('contas da venda (iguais às do CalculoVenda da API)', () => {
   it('limite de 10% de desconto do funcionário', () => {
     expect(passaDoLimite(10000, 1000)).toBe(false);
     expect(passaDoLimite(10000, 1001)).toBe(true);
+    // 10% de R$ 12,35 = 1,235 → 1,24: quem digita 10% não é barrado pelo arredondamento.
+    expect(passaDoLimite(1235, descontoCentavos(1235, 'PERCENTUAL', 10))).toBe(false);
   });
 });

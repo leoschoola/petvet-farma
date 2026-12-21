@@ -136,9 +136,8 @@ public class VendaService {
         BigDecimal taxaPercentual = taxaCartaoService.percentualPara(forma, parcelas);
         CalculoVenda.Resultado r = CalculoVenda.calcular(totais, dto.descontoTipo(), dto.descontoValor(), forma,
                 dto.valorRecebido(), taxaPercentual);
-        if (logado.perfil() != Perfil.DONO && r.desconto().signum() > 0
-                && CalculoVenda.percentualDoDesconto(r.subtotal(), r.desconto())
-                        .compareTo(LIMITE_DESCONTO_FUNCIONARIO) > 0) {
+        if (logado.perfil() != Perfil.DONO
+                && CalculoVenda.passaDoLimite(r.subtotal(), r.desconto(), LIMITE_DESCONTO_FUNCIONARIO)) {
             throw new RegraNegocioException("desconto acima de 10% só com o dono");
         }
 

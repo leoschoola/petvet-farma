@@ -90,9 +90,13 @@ class CalculoVendaTest {
     }
 
     @Test
-    void percentualDoDescontoParaOLimiteDoFuncionario() {
-        assertThat(CalculoVenda.percentualDoDesconto(r("50.00"), r("5.00"))).isEqualByComparingTo("10");
-        assertThat(CalculoVenda.percentualDoDesconto(r("50.00"), r("5.01"))).isGreaterThan(BigDecimal.TEN);
+    void limiteDoFuncionarioComparaEmCentavos() {
+        assertThat(CalculoVenda.passaDoLimite(r("50.00"), r("5.00"), BigDecimal.TEN)).isFalse();
+        assertThat(CalculoVenda.passaDoLimite(r("50.00"), r("5.01"), BigDecimal.TEN)).isTrue();
+        // 10% de 12,35 = 1,235 → 1,24: quem digitou 10% não pode ser barrado pelo arredondamento.
+        BigDecimal desconto = CalculoVenda.calcular(List.of(r("12.35")), TipoDesconto.PERCENTUAL, BigDecimal.TEN,
+                FormaPagamento.PIX, null, BigDecimal.ZERO).desconto();
+        assertThat(CalculoVenda.passaDoLimite(r("12.35"), desconto, BigDecimal.TEN)).isFalse();
     }
 
     @Test

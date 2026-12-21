@@ -76,8 +76,12 @@ public final class CalculoVenda {
         return Moeda.arredondar(subtotal.multiply(valor).divide(CEM));
     }
 
-    /** Quanto o desconto representa do subtotal, em %, para conferir o limite do funcionário. */
-    public static BigDecimal percentualDoDesconto(BigDecimal subtotal, BigDecimal desconto) {
-        return desconto.multiply(CEM).divide(subtotal, 4, RoundingMode.HALF_UP);
+    /**
+     * O desconto passa do limite? Compara em dinheiro, já arredondado: o teto é "limite% do subtotal" em
+     * centavos. Assim 10% de R$ 12,35 (R$ 1,235 → R$ 1,24) fica dentro do limite de 10%, como a pessoa espera.
+     */
+    public static boolean passaDoLimite(BigDecimal subtotal, BigDecimal desconto, BigDecimal limitePercentual) {
+        BigDecimal teto = Moeda.arredondar(subtotal.multiply(limitePercentual).divide(CEM));
+        return desconto.compareTo(teto) > 0;
     }
 }
