@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -20,6 +21,14 @@ public interface ProdutoRepository extends JpaRepository<Produto, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Produto p where p.id = :id")
     Optional<Produto> buscarParaAtualizar(@Param("id") Long id);
+
+    /**
+     * Trava vários produtos de uma vez, sempre em ordem de id. Com todo mundo travando na mesma
+     * ordem, duas vendas nunca ficam esperando uma pela outra em círculo (deadlock).
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Produto p where p.id in :ids order by p.id")
+    List<Produto> travarEmOrdem(@Param("ids") Collection<Long> ids);
 
     Optional<Produto> findByCodigoBarras(String codigoBarras);
 

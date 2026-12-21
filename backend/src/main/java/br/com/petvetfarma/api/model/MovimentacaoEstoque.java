@@ -60,6 +60,11 @@ public class MovimentacaoEstoque {
     @Column(name = "criado_em", nullable = false)
     private LocalDateTime criadoEm;
 
+    /** Só nas movimentações do tipo VENDA (o banco confere com CHECK). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "venda_id")
+    private Venda venda;
+
     protected MovimentacaoEstoque() {
     }
 
@@ -70,6 +75,9 @@ public class MovimentacaoEstoque {
                                String motivo, Usuario usuario, LocalDateTime criadoEm) {
         if (quantidade <= 0) {
             throw new IllegalArgumentException("quantidade deve ser positiva");
+        }
+        if (tipo == TipoMovimentacao.VENDA) {
+            throw new IllegalArgumentException("movimentação de venda é criada por MovimentacaoEstoque.daVenda");
         }
         this.lote = lote;
         this.produto = lote.getProduto();
@@ -82,6 +90,25 @@ public class MovimentacaoEstoque {
         lote.aplicar(this.quantidade);
     }
 
+    /** Saída de estoque causada por uma venda do balcão. */
+    public static MovimentacaoEstoque daVenda(Lote lote, long quantidade, Venda venda, Usuario usuario,
+                                              LocalDateTime criadoEm) {
+        if (quantidade <= 0) {
+            throw new IllegalArgumentException("quantidade deve ser positiva");
+        }
+        MovimentacaoEstoque m = new MovimentacaoEstoque();
+        m.lote = lote;
+        m.produto = lote.getProduto();
+        m.tipo = TipoMovimentacao.VENDA;
+        m.quantidade = -quantidade;
+        m.motivo = "venda #" + venda.getId();
+        m.usuario = usuario;
+        m.criadoEm = criadoEm;
+        m.venda = venda;
+        lote.aplicar(m.quantidade);
+        return m;
+    }
+
     public Long getId() { return id; }
     public Produto getProduto() { return produto; }
     public Lote getLote() { return lote; }
@@ -91,4 +118,5 @@ public class MovimentacaoEstoque {
     public String getMotivo() { return motivo; }
     public Usuario getUsuario() { return usuario; }
     public LocalDateTime getCriadoEm() { return criadoEm; }
+    public Venda getVenda() { return venda; }
 }

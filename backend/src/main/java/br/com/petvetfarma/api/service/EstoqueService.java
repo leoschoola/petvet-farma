@@ -99,7 +99,8 @@ public class EstoqueService {
      */
     @Transactional
     public EstoqueProdutoDTO registrarBaixa(BaixaEstoqueRequestDTO dto) {
-        if (dto.tipo().isEntrada()) {
+        // VENDA também é saída, mas só nasce de uma venda do balcão (com o id da venda).
+        if (dto.tipo() != TipoMovimentacao.AJUSTE_NEGATIVO && dto.tipo() != TipoMovimentacao.PERDA) {
             throw new RegraNegocioException("baixa aceita só AJUSTE_NEGATIVO ou PERDA");
         }
         // A trava vem ANTES de ler o saldo. Quem chegar junto espera aqui e depois lê o saldo novo.
