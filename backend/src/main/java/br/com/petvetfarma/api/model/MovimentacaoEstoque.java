@@ -65,6 +65,11 @@ public class MovimentacaoEstoque {
     @JoinColumn(name = "venda_id")
     private Venda venda;
 
+    /** Só nas movimentações PEDIDO e DEVOLUCAO_PEDIDO (o banco confere com CHECK). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "pedido_id")
+    private Pedido pedido;
+
     protected MovimentacaoEstoque() {
     }
 
@@ -76,8 +81,8 @@ public class MovimentacaoEstoque {
         if (quantidade <= 0) {
             throw new IllegalArgumentException("quantidade deve ser positiva");
         }
-        if (tipo == TipoMovimentacao.VENDA) {
-            throw new IllegalArgumentException("movimentação de venda é criada por MovimentacaoEstoque.daVenda");
+        if (tipo == TipoMovimentacao.VENDA || tipo == TipoMovimentacao.PEDIDO || tipo == TipoMovimentacao.DEVOLUCAO_PEDIDO) {
+            throw new IllegalArgumentException("movimentação de venda ou pedido tem fábrica própria (daVenda, doPedido)");
         }
         this.lote = lote;
         this.produto = lote.getProduto();
@@ -109,6 +114,25 @@ public class MovimentacaoEstoque {
         return m;
     }
 
+    /** Saída (reserva/pedido online) ou devolução (pedido cancelado ou expirado) ligada ao pedido. */
+    public static MovimentacaoEstoque doPedido(Lote lote, long quantidade, Pedido pedido, boolean devolucao,
+                                               Usuario usuario, LocalDateTime criadoEm) {
+        if (quantidade <= 0) {
+            throw new IllegalArgumentException("quantidade deve ser positiva");
+        }
+        MovimentacaoEstoque m = new MovimentacaoEstoque();
+        m.lote = lote;
+        m.produto = lote.getProduto();
+        m.tipo = devolucao ? TipoMovimentacao.DEVOLUCAO_PEDIDO : TipoMovimentacao.PEDIDO;
+        m.quantidade = devolucao ? quantidade : -quantidade;
+        m.motivo = (devolucao ? "devolução do pedido #" : "pedido #") + pedido.getId();
+        m.usuario = usuario;
+        m.criadoEm = criadoEm;
+        m.pedido = pedido;
+        lote.aplicar(m.quantidade);
+        return m;
+    }
+
     public Long getId() { return id; }
     public Produto getProduto() { return produto; }
     public Lote getLote() { return lote; }
@@ -119,4 +143,5 @@ public class MovimentacaoEstoque {
     public Usuario getUsuario() { return usuario; }
     public LocalDateTime getCriadoEm() { return criadoEm; }
     public Venda getVenda() { return venda; }
+    public Pedido getPedido() { return pedido; }
 }

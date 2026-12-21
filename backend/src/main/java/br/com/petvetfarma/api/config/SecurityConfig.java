@@ -49,7 +49,7 @@ public class SecurityConfig {
                 // Cada requisição se autentica sozinha; nada fica guardado em sessão no servidor.
                 .sessionManagement(sessao -> sessao.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.GET, "/loja", "/racas", "/categorias").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/loja", "/racas", "/categorias", "/entrega/cep/{cep}").permitAll()
                         // Vitrine: produtos, foto e preço são públicos. "/produtos/codigo/**" não entra aqui
                         // (cada padrão pega um nível só) e continua exigindo login.
                         .requestMatchers(HttpMethod.GET, "/produtos", "/produtos/{id}", "/produtos/{id}/imagem",
