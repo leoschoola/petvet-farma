@@ -131,3 +131,31 @@ test.describe('Balcão e caixa', () => {
     await expect(page.getByRole('heading', { name: 'Caixa', level: 1 })).toHaveCount(0);
   });
 });
+
+test.describe('Retirada de reserva no balcão', () => {
+  test('cliente reserva, funcionário registra a retirada no Pix e o pedido fecha', async ({ page }) => {
+    await entrar(page, 'ana@petvetfarma.dev');
+    await page.goto('/produtos');
+    await page.getByLabel('Buscar produto').fill('Areia');
+    await page.getByRole('button', { name: 'Adicionar Areia higiênica 4 kg ao carrinho' }).click();
+    await page.goto('/carrinho');
+    await escolher(page, 'Como você quer receber?', 'Retirar na loja');
+    await page.getByRole('group', { name: 'Dia da retirada' }).locator('label').first().click();
+    const credito = page.getByLabel(/Usar meu crédito/);
+    if (await credito.isVisible()) await credito.uncheck();
+    await page.getByRole('button', { name: 'Reservar' }).click();
+    await expect(page.getByRole('status')).toContainText('Sua reserva está confirmada');
+    const numero = (await page.getByRole('heading', { level: 1 }).innerText()).replace(/\D/g, '');
+    await page.getByRole('button', { name: 'Sair' }).click();
+
+    await entrar(page, 'bruno@petvetfarma.dev');
+    await abrirCaixaNovo(page, '50');
+    await page.goto(`/pedidos/${numero}`);
+    await expect(page.getByLabel('Valores do pedido')).toContainText('R$ 18,32'); // 22,90 − sinal de 4,58
+    await escolher(page, 'Cliente retirou: como pagou o restante?', 'Pix');
+    await page.getByRole('button', { name: 'Registrar retirada' }).click();
+    await expect(page.getByLabel('Andamento do pedido').locator('[aria-current="step"]')).toHaveText(/Retirado/);
+    await page.goto('/caixa');
+    await expect(page.getByLabel('Resumo do caixa')).toContainText('R$ 18,32');
+  });
+});

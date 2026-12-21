@@ -37,42 +37,56 @@ export function semearBalcao(): BalcaoDb {
   };
 }
 
-type Db = EstoqueDb & BalcaoDb;
+/** O que o caixa precisa saber dos pedidos: retirada de reserva paga o restante no caixa do dia (Fase 4). */
+export interface RetiradaNoCaixa {
+  retiradaCaixaId: number | null; retiradaForma: FormaPagamento | null; retiradaValor: number | null;
+  retiradaTaxaValor: number | null;
+}
+type Db = EstoqueDb & BalcaoDb & { pedidos?: RetiradaNoCaixa[] };
 export interface FerramentasBalcao extends Ferramentas {
   nomeCliente: (id: number) => string | null;
 }
 
-const OPERA: Perfil[] = ['DONO', 'FUNCIONARIO'];
-const FORMAS: FormaPagamento[] = ['DINHEIRO', 'PIX', 'DEBITO', 'CREDITO'];
-const moeda = (reais: number) => reais.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }).replace(/\u00a0/g, ' ');
-const centavos = (reais: number) => Math.round(reais * 100);
-const somar = (valores: number[]) => paraReais(valores.reduce((s, v) => s + centavos(v), 0));
-const ehNumero = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
-const duasCasas = (v: number) => Math.abs(Math.round(v * 100) - v * 100) < 1e-6;
+export const OPERA: Perfil[] = ['DONO', 'FUNCIONARIO'];
+export const FORMAS: FormaPagamento[] = ['DINHEIRO', 'PIX', 'DEBITO', 'CREDITO'];
+export const moeda = (reais: number) => reais.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }).replace(/\u00a0/g, ' ');
+export const centavos = (reais: number) => Math.round(reais * 100);
+export const somar = (valores: number[]) => paraReais(valores.reduce((s, v) => s + centavos(v), 0));
+export const ehNumero = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+export const duasCasas = (v: number) => Math.abs(Math.round(v * 100) - v * 100) < 1e-6;
 const diaDe = (iso: string) => new Date(iso).toLocaleDateString('sv-SE');
 
+/** Tudo o que entrou no caixa: vendas do balcão e retiradas de reserva, como o CaixaService.resumoDoCaixa. */
+function recebidos(db: Db, caixaId: number): { forma: FormaPagamento; total: number; taxa: number }[] {
+  return [
+    ...db.vendas.filter((v) => v.caixaId === caixaId).map((v) => ({ forma: v.formaPagamento, total: v.total, taxa: v.taxaValor })),
+    ...(db.pedidos ?? []).filter((p) => p.retiradaCaixaId === caixaId && p.retiradaForma)
+      .map((p) => ({ forma: p.retiradaForma as FormaPagamento, total: p.retiradaValor ?? 0, taxa: p.retiradaTaxaValor ?? 0 })),
+  ];
+}
+
 function dinheiroEsperado(db: Db, c: CaixaDb): number {
-  const vendas = db.vendas.filter((v) => v.caixaId === c.id && v.formaPagamento === 'DINHEIRO').map((v) => v.total);
+  const dinheiro = recebidos(db, c.id).filter((r) => r.forma === 'DINHEIRO').map((r) => r.total);
   const lanc = db.lancamentosCaixa.filter((l) => l.caixaId === c.id);
   const sup = lanc.filter((l) => l.tipo === 'SUPRIMENTO').map((l) => l.valor);
   const san = lanc.filter((l) => l.tipo === 'SANGRIA').map((l) => -l.valor);
-  return somar([c.valorAbertura, ...vendas, ...sup, ...san]);
+  return somar([c.valorAbertura, ...dinheiro, ...sup, ...san]);
 }
 
 function caixaDto(db: Db, c: CaixaDb, f: FerramentasBalcao) {
   const dono = f.quem?.perfil === 'DONO';
-  const vendas = db.vendas.filter((v) => v.caixaId === c.id);
+  const entradas = recebidos(db, c.id);
   const porForma = FORMAS.map((forma) => {
-    const daForma = vendas.filter((v) => v.formaPagamento === forma);
-    return { forma, quantidade: daForma.length, total: somar(daForma.map((v) => v.total)),
-      taxas: dono ? somar(daForma.map((v) => v.taxaValor)) : null };
+    const daForma = entradas.filter((r) => r.forma === forma);
+    return { forma, quantidade: daForma.length, total: somar(daForma.map((r) => r.total)),
+      taxas: dono ? somar(daForma.map((r) => r.taxa)) : null };
   }).filter((r) => r.quantidade > 0);
   const lanc = db.lancamentosCaixa.filter((l) => l.caixaId === c.id);
-  const total = somar(vendas.map((v) => v.total));
-  const taxas = somar(vendas.map((v) => v.taxaValor));
+  const total = somar(entradas.map((r) => r.total));
+  const taxas = somar(entradas.map((r) => r.taxa));
   return {
     id: c.id, status: c.status, abertoPor: f.nomeUsuario(c.abertoPor), abertoEm: c.abertoEm, valorAbertura: c.valorAbertura,
-    quantidadeVendas: vendas.length, totalVendas: total, porForma,
+    quantidadeVendas: entradas.length, totalVendas: total, porForma,
     suprimentos: somar(lanc.filter((l) => l.tipo === 'SUPRIMENTO').map((l) => l.valor)),
     sangrias: somar(lanc.filter((l) => l.tipo === 'SANGRIA').map((l) => l.valor)),
     dinheiroEsperado: c.status === 'ABERTO' ? dinheiroEsperado(db, c) : c.valorEsperado,
@@ -99,7 +113,7 @@ function vendaDto(db: Db, v: VendaDb, f: FerramentasBalcao) {
   };
 }
 
-function caixaDoDia(db: Db, f: FerramentasBalcao): CaixaDb {
+export function caixaDoDia(db: Db, f: FerramentasBalcao): CaixaDb {
   const c = db.caixas.find((x) => x.status === 'ABERTO');
   if (!c) throw f.erro(422, 'nenhum caixa aberto: abra o caixa primeiro');
   if (diaDe(c.abertoEm) !== hojeIso()) {
@@ -110,7 +124,7 @@ function caixaDoDia(db: Db, f: FerramentasBalcao): CaixaDb {
 }
 
 /** Lotes com saldo e dentro da validade, do que vence antes ao que vence depois (sem validade por último). */
-function lotesVendaveis(db: Db, produtoId: number): LoteDb[] {
+export function lotesVendaveis(db: EstoqueDb, produtoId: number): LoteDb[] {
   const hoje = hojeIso();
   return db.lotes
     .filter((l) => l.produtoId === produtoId && l.quantidade > 0 && (!l.validade || l.validade >= hoje))

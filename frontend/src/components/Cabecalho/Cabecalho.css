@@ -68,3 +68,17 @@
   border-bottom-color: var(--cor-marca);
   color: var(--cor-marca);
 }
+
+/* Bolinha com número (itens no carrinho, avisos novos). */
+.contador {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--cor-marca);
+  color: #fff;
+  font-size: 12px;
+}
