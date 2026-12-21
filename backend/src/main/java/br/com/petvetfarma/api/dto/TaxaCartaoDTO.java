@@ -20,7 +20,7 @@ public record TaxaCartaoDTO(
         @NotNull(message = "informe o percentual")
         @DecimalMin(value = "0.00", message = "a taxa não pode ser negativa")
         @DecimalMax(value = "99.99", message = "a taxa precisa ser menor que 100%")
-        @Digits(integer = 2, fraction = 2, message = "taxa com no máximo 2 casas decimais")
+        @Digits(integer = 3, fraction = 2, message = "taxa com no máximo 2 casas decimais") // o teto é o @DecimalMax
         BigDecimal percentual
 ) {
 }

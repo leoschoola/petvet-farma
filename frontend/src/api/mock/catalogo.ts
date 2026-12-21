@@ -3,6 +3,7 @@
  * (CatalogoService, EstoqueService, ImagemProdutoService). Mudou lá, muda aqui.
  */
 import { gtinValido } from '../../utils/gtin';
+import { totalDoItemCentavos } from '../../utils/venda';
 import type { Categoria, Especie, Perfil, TipoMovimentacao, TipoVenda } from '../tipos';
 import { guardarImagemMock, temImagemMock } from './imagens';
 
@@ -25,8 +26,8 @@ export const CATEGORIAS: Categoria[] = [
   { id: 5, nome: 'Brinquedos' }, { id: 6, nome: 'Antipulgas e vermífugos' }, { id: 7, nome: 'Medicamentos' },
 ];
 
-const SEM_LOTE = 'SEM-LOTE';
-const hojeIso = () => new Date().toLocaleDateString('sv-SE');
+export const SEM_LOTE = 'SEM-LOTE';
+export const hojeIso = () => new Date().toLocaleDateString('sv-SE');
 const somarDias = (dias: number) => {
   const d = new Date();
   d.setDate(d.getDate() + dias);
@@ -82,8 +83,8 @@ export interface Ferramentas {
 
 const BRANCO = 'não deve estar em branco';
 const NULO = 'não deve ser nulo';
-const texto = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
-const proximoId = (lista: { id: number }[]) => lista.reduce((max, x) => Math.max(max, x.id), 0) + 1;
+export const texto = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+export const proximoId = (lista: { id: number }[]) => lista.reduce((max, x) => Math.max(max, x.id), 0) + 1;
 const EQUIPE: Perfil[] = ['DONO', 'FUNCIONARIO', 'VETERINARIO'];
 const MOVIMENTA: Perfil[] = ['DONO', 'FUNCIONARIO'];
 const MAX_QTD = 10_000_000;
@@ -171,9 +172,7 @@ export async function rotearCatalogo(db: EstoqueDb, metodo: string, caminho: str
     const p = db.produtos.find((x) => x.id === Number(m![1]));
     if (!p || (!p.ativo && !ehEquipe)) throw f.erro(404, 'produto não encontrado');
     // Centavos inteiros: evita o erro de ponto flutuante e arredonda meio centavo para cima (HALF_UP).
-    const centavos = p.tipoVenda === 'GRANEL'
-      ? Math.round((Math.round(p.preco * 100) * quantidade) / 1000 + 1e-9)
-      : Math.round(p.preco * 100) * quantidade;
+    const centavos = totalDoItemCentavos(p.preco, quantidade, p.tipoVenda);
     return f.json(200, { produtoId: p.id, quantidade, total: centavos / 100 });
   }
 

@@ -18,7 +18,7 @@ test.describe('Login e perfis', () => {
     await page.getByRole('button', { name: 'Sair' }).click();
 
     await entrar(page, 'bruno@petvetfarma.dev');
-    await expect(page).toHaveURL(/\/clientes$/);
+    await expect(page).toHaveURL(/\/balcao$/);
     await page.getByRole('button', { name: 'Sair' }).click();
 
     await entrar(page, 'ana@petvetfarma.dev');
@@ -78,6 +78,7 @@ test.describe('Cliente', () => {
 test.describe('Balcão e equipe', () => {
   test('funcionário acha cliente pelo começo do CPF e vê os pets dele', async ({ page }) => {
     await entrar(page, 'bruno@petvetfarma.dev');
+    await page.goto('/clientes');
     await page.getByLabel('Buscar por CPF ou nome').fill('529');
     await page.getByRole('link', { name: /Carlos Lima/ }).click();
     await expect(page.getByRole('heading', { name: 'Carlos Lima', level: 1 })).toBeVisible();

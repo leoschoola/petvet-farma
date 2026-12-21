@@ -10,6 +10,8 @@ const MENU: Record<Perfil, { para: string; texto: string }[]> = {
     { para: '/minha-conta', texto: 'Minha conta' },
   ],
   FUNCIONARIO: [
+    { para: '/balcao', texto: 'Balcão' },
+    { para: '/caixa', texto: 'Caixa' },
     { para: '/clientes', texto: 'Clientes' },
     { para: '/estoque', texto: 'Estoque' },
   ],
@@ -18,6 +20,8 @@ const MENU: Record<Perfil, { para: string; texto: string }[]> = {
     { para: '/estoque', texto: 'Estoque' },
   ],
   DONO: [
+    { para: '/balcao', texto: 'Balcão' },
+    { para: '/caixa', texto: 'Caixa' },
     { para: '/clientes', texto: 'Clientes' },
     { para: '/estoque', texto: 'Estoque' },
     { para: '/equipe', texto: 'Equipe' },
