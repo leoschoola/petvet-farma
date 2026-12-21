@@ -41,9 +41,13 @@ import br.com.petvetfarma.api.repository.UsuarioRepository;
 import br.com.petvetfarma.api.repository.VendaRepository;
 import br.com.petvetfarma.api.security.UsuarioLogado;
 import br.com.petvetfarma.api.security.UsuarioLogadoService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -69,6 +73,8 @@ import java.util.stream.Collectors;
  */
 @Service
 public class PedidoService {
+
+    private static final Logger log = LoggerFactory.getLogger(PedidoService.class);
 
     /** A reserva pode ser marcada para hoje até daqui a 7 dias. */
     static final int DIAS_MAX_RETIRADA = 7;
@@ -158,6 +164,7 @@ public class PedidoService {
         }
 
         // 3) Cada item: ativo, sem receita, com estoque vendável (lotes dentro da validade).
+        LocalDate validoAte = dto.tipo() == TipoPedido.RETIRADA ? dto.dataRetirada() : hoje;
         Map<Long, List<Lote>> lotesPorProduto = new HashMap<>();
         List<BigDecimal> totais = new ArrayList<>();
         for (ItemPedidoRequestDTO item : dto.itens()) {
@@ -173,7 +180,8 @@ public class PedidoService {
             if (total.signum() <= 0) {
                 throw new RegraNegocioException("quantidade pequena demais de " + p.getNome());
             }
-            List<Lote> lotes = loteRepository.lotesVendaveisEmOrdemFefo(p.getId(), hoje);
+            // Reserva: o lote precisa estar na validade no dia da retirada, não só hoje.
+            List<Lote> lotes = loteRepository.lotesVendaveisEmOrdemFefo(p.getId(), validoAte);
             long disponivel = lotes.stream().mapToLong(Lote::getQuantidadeAtual).sum();
             if (disponivel < item.quantidade()) {
                 throw new RegraNegocioException("estoque insuficiente de " + p.getNome() + ": há "
@@ -186,6 +194,10 @@ public class PedidoService {
         // 4) Contas (classe pura) e cobrança. A cobrança vem por último: se for recusada, nada foi gravado.
         CalculoPedido.Resultado contas = CalculoPedido.calcular(totais, dto.tipo(),
                 creditoRepository.saldo(cliente.getId()), Boolean.TRUE.equals(dto.usarCredito()));
+        if (contas.devidoAgora().signum() <= 0) {
+            // 20% de quase nada arredonda para R$ 0,00: sem sinal não há o que virar crédito depois.
+            throw new RegraNegocioException("valor pequeno demais para reservar: aumente a quantidade");
+        }
         MetodoPagamentoOnline metodo = null;
         GatewayPagamento.Cobranca cobranca = null;
         if (contas.pagarOnline().signum() > 0) {
@@ -389,8 +401,10 @@ public class PedidoService {
         LocalDateTime agora = agora();
         pedido.mudarStatus(novo, quem, agora);
 
+        // Trava os produtos ANTES de ler os lotes: lido antes, o saldo do lote podia estar velho
+        // (uma venda no balcão mudou no meio) e a devolução gravaria um número errado por cima.
+        produtoRepository.travarEmOrdem(pedido.getItens().stream().map(i -> i.getProduto().getId()).collect(Collectors.toSet()));
         List<MovimentacaoEstoque> saidas = movimentacaoRepository.saidasDoPedido(pedido.getId());
-        produtoRepository.travarEmOrdem(saidas.stream().map(m -> m.getProduto().getId()).collect(Collectors.toSet()));
         Usuario autor = quem != null ? quem : pedido.getCliente().getUsuario();
         for (MovimentacaoEstoque saida : saidas) {
             movimentacaoRepository.save(MovimentacaoEstoque.doPedido(saida.getLote(), -saida.getQuantidade(), pedido,
@@ -401,7 +415,7 @@ public class PedidoService {
         String aviso;
         if (pedido.getTipo() == TipoPedido.ENTREGA) {
             if (pedido.getPagoOnline().signum() > 0) {
-                gateway.estornar(pedido.getCobrancaId(), pedido.getPagoOnline());
+                estornarDepoisDoCommit(pedido.getId(), pedido.getCobrancaId(), pedido.getPagoOnline());
             }
             if (pedido.getCreditoUsado().signum() > 0) {
                 creditoRepository.save(new CreditoCliente(cliente, pedido.getCreditoUsado(),
@@ -417,6 +431,26 @@ public class PedidoService {
                     + " virou crédito para a próxima compra.";
         }
         notificador.notificar(cliente.getUsuario(), aviso, pedido);
+    }
+
+    /**
+     * O dinheiro só volta depois que o cancelamento está gravado de vez. Se o estorno fosse no meio da
+     * transação e algo falhasse depois (rollback), o pedido voltaria a "recebido" com o dinheiro já
+     * devolvido, e um segundo cancelamento estornaria de novo. Se o estorno falhar depois do commit,
+     * o pedido segue cancelado e o log aponta a cobrança para acerto manual (num gateway real: fila com
+     * nova tentativa). O log leva só ids, nada de dado pessoal.
+     */
+    private void estornarDepoisDoCommit(Long pedidoId, String cobrancaId, BigDecimal valor) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                try {
+                    gateway.estornar(cobrancaId, valor);
+                } catch (RuntimeException e) {
+                    log.error("estorno do pedido {} (cobrança {}) falhou: acertar manualmente", pedidoId, cobrancaId, e);
+                }
+            }
+        });
     }
 
     private void validarDataRetirada(LocalDate data, LocalDate hoje) {

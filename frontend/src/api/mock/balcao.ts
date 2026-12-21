@@ -124,8 +124,9 @@ export function caixaDoDia(db: Db, f: FerramentasBalcao): CaixaDb {
 }
 
 /** Lotes com saldo e dentro da validade, do que vence antes ao que vence depois (sem validade por último). */
-export function lotesVendaveis(db: EstoqueDb, produtoId: number): LoteDb[] {
-  const hoje = hojeIso();
+/** Lotes com saldo e dentro da validade em {@code ate} (hoje, ou o dia da retirada na reserva), FEFO. */
+export function lotesVendaveis(db: EstoqueDb, produtoId: number, ate = hojeIso()): LoteDb[] {
+  const hoje = ate;
   return db.lotes
     .filter((l) => l.produtoId === produtoId && l.quantidade > 0 && (!l.validade || l.validade >= hoje))
     .sort((a, b) => (a.validade ?? '9999').localeCompare(b.validade ?? '9999') || a.id - b.id);

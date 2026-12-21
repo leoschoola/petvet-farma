@@ -39,6 +39,17 @@ os pedidos e o cliente vê o andamento como no iFood.
     testes (`app.jobs.ativos=false`), que chamam o service direto.
 13. **Produto com receita não é vendido online** (só no balcão, com a receita conferida).
 
+14. **Estorno só depois do commit** (`TransactionSynchronization.afterCommit`). Estornar no meio da
+    transação e depois dar rollback deixaria o pedido "recebido" com o dinheiro devolvido, e um segundo
+    cancelamento estornaria de novo. Se o estorno falhar depois do commit, o log aponta pedido e cobrança
+    para acerto manual (gateway real: fila com nova tentativa).
+15. **Reserva só segura lote que vale até o dia da retirada**, não só hoje: senão o FEFO pegaria o lote
+    que vence antes e o cliente receberia produto vencido.
+16. **Sinal mínimo de R$ 0,01.** 20% de um total de até R$ 0,02 arredonda para zero; sem sinal não há o
+    que virar crédito, então a reserva é recusada.
+17. **No cancelamento, trava os produtos antes de ler os lotes.** Lido antes da trava, o saldo do lote
+    podia estar velho (venda no balcão no meio) e a devolução gravaria por cima.
+
 ## Consequências e gaps
 
 - Chamar um serviço externo dentro de uma transação segura travas enquanto ele responde. Com o fake é

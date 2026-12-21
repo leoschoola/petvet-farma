@@ -231,6 +231,7 @@ export async function rotearPedidos(db: Db, metodo: string, caminho: string, bus
     const produtos = itens.map((it) => db.produtos.find((p) => p.id === it.produtoId));
     if (produtos.some((p) => !p)) throw f.erro(422, 'produto não encontrado');
 
+    const validoAte = tipo === 'RETIRADA' ? dataRetirada! : hoje;
     const totais: number[] = [];
     itens.forEach((it, i) => {
       const p = produtos[i]!;
@@ -239,13 +240,14 @@ export async function rotearPedidos(db: Db, metodo: string, caminho: string, bus
       if (p.exigeReceita) throw f.erro(422, `o produto ${p.nome} exige receita: compre no balcão, com a receita em mãos`);
       const total = totalDoItemCentavos(p.preco, qtd, p.tipoVenda);
       if (total <= 0) throw f.erro(422, `quantidade pequena demais de ${p.nome}`);
-      const disponivel = lotesVendaveis(db, p.id).reduce((s, l) => s + l.quantidade, 0);
+      const disponivel = lotesVendaveis(db, p.id, validoAte).reduce((s, l) => s + l.quantidade, 0);
       if (disponivel < qtd) throw f.erro(422, `estoque insuficiente de ${p.nome}: há ${qtdLegivel(disponivel, p.tipoVenda)}`);
       totais.push(total);
     });
 
     const { subtotal, frete, total, devidoAgora: devido, creditoUsado: credito, pagarOnline: online } =
       calcularPedido(totais, tipo, centavos(saldoCredito(db, cliente.id)), corpo.usarCredito === true);
+    if (devido <= 0) throw f.erro(422, 'valor pequeno demais para reservar: aumente a quantidade');
     let metodo: MetodoPagamentoOnline | null = null;
     if (online > 0) {
       if (!pagamento) throw f.erro(422, 'escolha como pagar: Pix ou cartão');
@@ -273,7 +275,7 @@ export async function rotearPedidos(db: Db, metodo: string, caminho: string, bus
     }
     itens.forEach((it) => {
       let falta = it.quantidade as number;
-      for (const lote of lotesVendaveis(db, it.produtoId as number)) {
+      for (const lote of lotesVendaveis(db, it.produtoId as number, validoAte)) {
         if (falta === 0) break;
         const tirar = Math.min(falta, lote.quantidade);
         lote.quantidade -= tirar;

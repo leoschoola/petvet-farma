@@ -158,6 +158,7 @@ describe('servidor mock: loja online da Fase 4 igual à API', () => {
       [entrega([{ produtoId: 1, quantidade: 99 }]), 'estoque insuficiente de Ração Premium Cães Adultos 15 kg: há 8 un.'],
       [reserva([{ produtoId: 4, quantidade: 1 }], { dataRetirada: null }), 'escolha o dia da retirada'],
       [entrega([{ produtoId: 999, quantidade: 1 }]), 'produto não encontrado'],
+      [reserva([{ produtoId: 2, quantidade: 1 }]), 'valor pequeno demais para reservar: aumente a quantidade'],
     ];
     for (const [corpo, esperado] of casos) {
       const r = await responderMock('/pedidos', post(corpo, ana));

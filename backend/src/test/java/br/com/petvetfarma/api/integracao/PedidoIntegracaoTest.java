@@ -4,13 +4,16 @@ import br.com.petvetfarma.api.CpfFixture;
 import br.com.petvetfarma.api.model.Cliente;
 import br.com.petvetfarma.api.model.Perfil;
 import br.com.petvetfarma.api.model.Usuario;
+import br.com.petvetfarma.api.porta.GatewayPagamento;
 import br.com.petvetfarma.api.service.PedidoService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.ResultActions;
+import java.math.BigDecimal;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -28,6 +31,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -38,6 +45,8 @@ class PedidoIntegracaoTest extends IntegracaoBase {
 
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PedidoService pedidoService;
+    /** Espião no gateway fake: deixa conferir se o estorno aconteceu (e quantas vezes). */
+    @MockitoSpyBean private GatewayPagamento gateway;
 
     private Usuario funcionario;
     private Cliente cliente;
@@ -314,5 +323,50 @@ class PedidoIntegracaoTest extends IntegracaoBase {
                 .hasMessageContaining("pedido_item é imutável");
         assertThatThrownBy(() -> jdbc.update("delete from pedido_evento where pedido_id = ?", pedido))
                 .hasMessageContaining("pedido_evento é imutável");
+    }
+
+    @Test
+    void entregaCanceladaEstornaUmaVezSoDepoisDeGravar() throws Exception {
+        long p = produto("50.00", false, 5);
+        String json = postar(bearer(cliente), "/pedidos", entrega(p, 1, "")).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        postar(bearer(cliente), "/pedidos/" + id(json) + "/cancelar", "").andExpect(status().isOk());
+        postar(bearer(cliente), "/pedidos/" + id(json) + "/cancelar", "").andExpect(status().isUnprocessableContent());
+        verify(gateway, times(1)).estornar(anyString(), eq(new BigDecimal("55.00")));
+    }
+
+    @Test
+    void reservaSoSeguraLoteQueAindaEstaNaValidadeNoDiaDaRetirada() throws Exception {
+        LocalDate hoje = LocalDate.now(ZoneId.of("America/Sao_Paulo"));
+        LocalDate dia = hoje.plusDays(3).getDayOfWeek() == DayOfWeek.SUNDAY ? hoje.plusDays(4) : hoje.plusDays(3);
+        String resposta = postar(bearer(funcionario), "/produtos", """
+                {"nome":"Vermífugo %s","categoriaId":6,"tipoVenda":"UNIDADE","preco":20.00,"exigeReceita":false,
+                 "controlaValidade":true}""".formatted(UUID.randomUUID()))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long p = id(resposta);
+        String entrada = "{\"produtoId\":%d,\"quantidade\":5,\"lote\":\"%s\",\"validade\":\"%s\"}";
+        postar(bearer(funcionario), "/estoque/entradas", entrada.formatted(p, "VENCE-LOGO", hoje.plusDays(1)))
+                .andExpect(status().isCreated());
+        postar(bearer(funcionario), "/estoque/entradas", entrada.formatted(p, "VENCE-DEPOIS", hoje.plusDays(90)))
+                .andExpect(status().isCreated());
+
+        // Para o dia da retirada só valem 5 unidades: o lote que vence amanhã não serve.
+        postar(bearer(cliente), "/pedidos", retirada(p, 6, dia))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.mensagem").value(containsString("estoque insuficiente")));
+        String json = postar(bearer(cliente), "/pedidos", retirada(p, 2, dia)).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        List<String> lotes = jdbc.queryForList("""
+                select l.codigo from movimentacao_estoque m join lote l on l.id = m.lote_id where m.pedido_id = ?""",
+                String.class, id(json));
+        assertThat(lotes).containsExactly("VENCE-DEPOIS");
+    }
+
+    @Test
+    void reservaComSinalQueArredondaParaZeroEhRecusada() throws Exception {
+        long p = produto("0.02", false, 5);
+        postar(bearer(cliente), "/pedidos", retirada(p, 1, diaDeRetirada()))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.mensagem").value("valor pequeno demais para reservar: aumente a quantidade"));
     }
 }
