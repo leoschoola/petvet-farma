@@ -5,6 +5,7 @@ import br.com.petvetfarma.api.dto.VendaRequestDTO;
 import br.com.petvetfarma.api.dto.VendaResponseDTO;
 import br.com.petvetfarma.api.dto.VendaResumoDTO;
 import br.com.petvetfarma.api.exception.RecursoNaoEncontradoException;
+import br.com.petvetfarma.api.exception.ConflitoException;
 import br.com.petvetfarma.api.exception.RegraNegocioException;
 import br.com.petvetfarma.api.mapper.VendaMapper;
 import br.com.petvetfarma.api.model.Caixa;
@@ -14,13 +15,16 @@ import br.com.petvetfarma.api.model.FormaPagamento;
 import br.com.petvetfarma.api.model.Lote;
 import br.com.petvetfarma.api.model.MovimentacaoEstoque;
 import br.com.petvetfarma.api.model.Perfil;
+import br.com.petvetfarma.api.model.PrescricaoItem;
 import br.com.petvetfarma.api.model.Produto;
+import br.com.petvetfarma.api.model.StatusAtendimento;
 import br.com.petvetfarma.api.model.TipoVenda;
 import br.com.petvetfarma.api.model.Usuario;
 import br.com.petvetfarma.api.model.Venda;
 import br.com.petvetfarma.api.repository.ClienteRepository;
 import br.com.petvetfarma.api.repository.LoteRepository;
 import br.com.petvetfarma.api.repository.MovimentacaoEstoqueRepository;
+import br.com.petvetfarma.api.repository.PrescricaoItemRepository;
 import br.com.petvetfarma.api.repository.ProdutoRepository;
 import br.com.petvetfarma.api.repository.UsuarioRepository;
 import br.com.petvetfarma.api.repository.VendaRepository;
@@ -64,11 +68,15 @@ public class VendaService {
     private final VendaMapper mapper;
     private final Clock relogio;
 
+    private final PrescricaoItemRepository prescricaoRepository;
+
     public VendaService(CaixaService caixaService, TaxaCartaoService taxaCartaoService,
                         ProdutoRepository produtoRepository, LoteRepository loteRepository,
                         MovimentacaoEstoqueRepository movimentacaoRepository, VendaRepository vendaRepository,
                         ClienteRepository clienteRepository, UsuarioRepository usuarioRepository,
-                        UsuarioLogadoService usuarioLogadoService, VendaMapper mapper, Clock relogio) {
+                        UsuarioLogadoService usuarioLogadoService, VendaMapper mapper, Clock relogio,
+                        PrescricaoItemRepository prescricaoRepository) {
+        this.prescricaoRepository = prescricaoRepository;
         this.caixaService = caixaService;
         this.taxaCartaoService = taxaCartaoService;
         this.produtoRepository = produtoRepository;
@@ -103,13 +111,21 @@ public class VendaService {
         // 2) Confere cada item e o estoque vendável (já com o saldo travado, ninguém muda no meio).
         LocalDate hoje = LocalDate.now(relogio);
         Map<Long, List<Lote>> lotesPorProduto = new HashMap<>();
+        Map<Long, PrescricaoItem> receitas = new HashMap<>();
         List<BigDecimal> totais = new ArrayList<>();
         for (ItemVendaRequestDTO item : dto.itens()) {
             Produto p = produtos.get(item.produtoId());
             if (!p.isAtivo()) {
                 throw new RegraNegocioException("o produto " + p.getNome() + " está inativo");
             }
-            if (p.isExigeReceita() && !Boolean.TRUE.equals(item.receitaConferida())) {
+            PrescricaoItem receita = conferirReceita(item, p, dto.clienteId());
+            if (receita != null) {
+                receitas.put(item.produtoId(), receita);
+            } else if (p.isControlado()) {
+                throw new RegraNegocioException("o produto " + p.getNome()
+                        + " é controlado: só sai com a receita da veterinária no sistema");
+            }
+            if (receita == null && p.isExigeReceita() && !Boolean.TRUE.equals(item.receitaConferida())) {
                 throw new RegraNegocioException("o produto " + p.getNome()
                         + " exige receita: confira a receita antes de vender");
             }
@@ -150,8 +166,9 @@ public class VendaService {
         Venda venda = new Venda(caixa, cliente, vendedor, agora, r, forma, parcelas, taxaPercentual);
         for (int i = 0; i < dto.itens().size(); i++) {
             ItemVendaRequestDTO item = dto.itens().get(i);
+            PrescricaoItem receita = receitas.get(item.produtoId());
             venda.adicionarItem(produtos.get(item.produtoId()), item.quantidade(), totais.get(i),
-                    Boolean.TRUE.equals(item.receitaConferida()));
+                    receita != null || Boolean.TRUE.equals(item.receitaConferida()), receita);
         }
         venda = vendaRepository.save(venda);
 
@@ -179,6 +196,39 @@ public class VendaService {
     @Transactional(readOnly = true)
     public List<VendaResumoDTO> listarDoCaixa(Long caixaId) {
         return vendaRepository.findByCaixaIdOrderByCriadoEmDescIdDesc(caixaId).stream().map(mapper::paraResumo).toList();
+    }
+
+    /**
+     * Receita da veterinária no sistema (gap P7/P5). Confere se é deste produto, do tutor escolhido na venda,
+     * se a quantidade cabe e se ainda não saiu em outra venda. O produto já está travado neste ponto, então
+     * duas vendas da mesma receita fazem fila; o índice único no banco é a última barreira.
+     */
+    private PrescricaoItem conferirReceita(ItemVendaRequestDTO item, Produto p, Long clienteId) {
+        if (item.prescricaoItemId() == null) {
+            return null;
+        }
+        PrescricaoItem receita = prescricaoRepository.buscarCompleto(item.prescricaoItemId())
+                .filter(r -> r.getAtendimento().getStatus() == StatusAtendimento.ASSINADO)
+                .orElseThrow(() -> new RegraNegocioException("receita não encontrada"));
+        if (!receita.getProduto().getId().equals(p.getId())) {
+            throw new RegraNegocioException("a receita é de outro produto");
+        }
+        if (clienteId == null || !receita.getAtendimento().getPet().getCliente().getId().equals(clienteId)) {
+            throw new RegraNegocioException("a receita é de outro cliente: escolha na venda o tutor do pet");
+        }
+        if (receita.getAtendimento().getAssinadoEm()
+                .isBefore(LocalDateTime.now(relogio).minusDays(ReceitaService.DIAS_VALIDADE_NO_BALCAO))) {
+            throw new RegraNegocioException("receita com mais de " + ReceitaService.DIAS_VALIDADE_NO_BALCAO
+                    + " dias: o pet precisa passar pela veterinária de novo");
+        }
+        if (item.quantidade() > receita.getQuantidade()) {
+            throw new RegraNegocioException("a receita é de " + quantidadeLegivel(receita.getQuantidade(), p.getTipoVenda())
+                    + ": não dá para vender mais que isso");
+        }
+        if (!prescricaoRepository.jaVendidas(List.of(receita.getId())).isEmpty()) {
+            throw new ConflitoException("esta receita já saiu em outra venda");
+        }
+        return receita;
     }
 
     static String quantidadeLegivel(long quantidade, TipoVenda tipo) {

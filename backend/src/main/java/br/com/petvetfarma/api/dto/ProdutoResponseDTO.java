@@ -22,6 +22,7 @@ public record ProdutoResponseDTO(
         BigDecimal preco,
         boolean exigeReceita,
         boolean controlaValidade,
+        boolean controlado,
         Long estoqueMinimo,
         boolean ativo,
         boolean temImagem,

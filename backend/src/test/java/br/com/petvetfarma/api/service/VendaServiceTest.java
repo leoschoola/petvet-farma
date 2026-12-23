@@ -65,6 +65,7 @@ class VendaServiceTest {
     @Mock private ClienteRepository clienteRepository;
     @Mock private UsuarioRepository usuarioRepository;
     @Mock private UsuarioLogadoService usuarioLogadoService;
+    @Mock private br.com.petvetfarma.api.repository.PrescricaoItemRepository prescricaoRepository;
 
     private final Clock relogio = Clock.fixed(Instant.parse("2026-12-21T15:00:00Z"), ZoneId.of("America/Sao_Paulo"));
     private final LocalDate hoje = LocalDate.of(2026, 12, 21);
@@ -77,7 +78,7 @@ class VendaServiceTest {
     void criar() {
         service = new VendaService(caixaService, taxaCartaoService, produtoRepository, loteRepository,
                 movimentacaoRepository, vendaRepository, clienteRepository, usuarioRepository, usuarioLogadoService,
-                new VendaMapper(), relogio);
+                new VendaMapper(), relogio, prescricaoRepository);
         vendedor = new Usuario("Bruno", "bruno@teste.dev", "x", Perfil.FUNCIONARIO, null);
         Caixa caixa = new Caixa(vendedor, LocalDateTime.of(2026, 12, 21, 9, 0), BigDecimal.ZERO);
         caixa.definirIdParaTeste(1L);
@@ -117,7 +118,7 @@ class VendaServiceTest {
         Lote segundo = lote(racao, 2, "B", null, 1000);
         when(loteRepository.lotesVendaveisEmOrdemFefo(2L, hoje)).thenReturn(List.of(primeiro, segundo));
 
-        VendaResponseDTO resposta = service.registrar(pix(new ItemVendaRequestDTO(2L, 350L, null)));
+        VendaResponseDTO resposta = service.registrar(pix(new ItemVendaRequestDTO(2L, 350L, null, null)));
 
         assertThat(resposta.total()).isEqualByComparingTo("8.72");
         assertThat(primeiro.getQuantidadeAtual()).isZero();
@@ -135,7 +136,7 @@ class VendaServiceTest {
         when(produtoRepository.travarEmOrdem(anyCollection())).thenReturn(List.of(racao));
         when(loteRepository.lotesVendaveisEmOrdemFefo(eq(2L), eq(hoje))).thenReturn(List.of(lote(racao, 1, "A", null, 300)));
 
-        assertThatThrownBy(() -> service.registrar(pix(new ItemVendaRequestDTO(2L, 350L, null))))
+        assertThatThrownBy(() -> service.registrar(pix(new ItemVendaRequestDTO(2L, 350L, null, null))))
                 .isInstanceOf(RegraNegocioException.class)
                 .hasMessage("estoque insuficiente de Ração a granel: há 300 g");
         verify(vendaRepository, never()).save(any());
@@ -147,10 +148,10 @@ class VendaServiceTest {
         when(loteRepository.lotesVendaveisEmOrdemFefo(7L, hoje))
                 .thenReturn(List.of(lote(remedio, 3, "AMX", hoje.plusDays(90), 5)));
 
-        assertThatThrownBy(() -> service.registrar(pix(new ItemVendaRequestDTO(7L, 1L, false))))
+        assertThatThrownBy(() -> service.registrar(pix(new ItemVendaRequestDTO(7L, 1L, false, null))))
                 .hasMessage("o produto Amoxicilina exige receita: confira a receita antes de vender");
 
-        VendaResponseDTO ok = service.registrar(pix(new ItemVendaRequestDTO(7L, 1L, true)));
+        VendaResponseDTO ok = service.registrar(pix(new ItemVendaRequestDTO(7L, 1L, true, null)));
         assertThat(ok.itens().getFirst().receitaConferida()).isTrue();
     }
 
@@ -159,7 +160,7 @@ class VendaServiceTest {
         when(produtoRepository.travarEmOrdem(anyCollection())).thenReturn(List.of(remedio));
         when(loteRepository.lotesVendaveisEmOrdemFefo(7L, hoje))
                 .thenAnswer(inv -> List.of(lote(remedio, 3, "AMX", hoje.plusDays(90), 5)));
-        VendaRequestDTO onzePorCento = new VendaRequestDTO(null, List.of(new ItemVendaRequestDTO(7L, 1L, true)),
+        VendaRequestDTO onzePorCento = new VendaRequestDTO(null, List.of(new ItemVendaRequestDTO(7L, 1L, true, null)),
                 TipoDesconto.PERCENTUAL, new BigDecimal("11"), FormaPagamento.PIX, null, null);
 
         assertThatThrownBy(() -> service.registrar(onzePorCento)).hasMessage("desconto acima de 10% só com o dono");
@@ -170,13 +171,13 @@ class VendaServiceTest {
 
     @Test
     void mesmoProdutoDuasVezesEParcelasForaDoCreditoSaoRecusados() {
-        assertThatThrownBy(() -> service.registrar(pix(new ItemVendaRequestDTO(2L, 100L, null),
-                new ItemVendaRequestDTO(2L, 200L, null))))
+        assertThatThrownBy(() -> service.registrar(pix(new ItemVendaRequestDTO(2L, 100L, null, null),
+                new ItemVendaRequestDTO(2L, 200L, null, null))))
                 .hasMessage("o mesmo produto aparece duas vezes: junte as quantidades");
 
         when(produtoRepository.travarEmOrdem(anyCollection())).thenReturn(List.of(racao));
         when(loteRepository.lotesVendaveisEmOrdemFefo(2L, hoje)).thenReturn(List.of(lote(racao, 1, "A", null, 1000)));
-        VendaRequestDTO debito3x = new VendaRequestDTO(null, List.of(new ItemVendaRequestDTO(2L, 100L, null)),
+        VendaRequestDTO debito3x = new VendaRequestDTO(null, List.of(new ItemVendaRequestDTO(2L, 100L, null, null)),
                 null, null, FormaPagamento.DEBITO, 3, null);
         assertThatThrownBy(() -> service.registrar(debito3x)).hasMessage("parcelas só no crédito");
     }
@@ -188,7 +189,7 @@ class VendaServiceTest {
         when(loteRepository.lotesVendaveisEmOrdemFefo(2L, hoje))
                 .thenAnswer(inv -> List.of(lote(racao, 1, "A", null, 5000)));
         when(taxaCartaoService.percentualPara(FormaPagamento.CREDITO, 2)).thenReturn(new BigDecimal("5.39"));
-        VendaRequestDTO credito = new VendaRequestDTO(null, List.of(new ItemVendaRequestDTO(2L, 4000L, null)),
+        VendaRequestDTO credito = new VendaRequestDTO(null, List.of(new ItemVendaRequestDTO(2L, 4000L, null, null)),
                 null, null, FormaPagamento.CREDITO, 2, null);
 
         VendaResponseDTO doFuncionario = service.registrar(credito);
@@ -209,7 +210,7 @@ class VendaServiceTest {
         inativo.atualizar("Coleira", null, null, null, null, new BigDecimal("29.90"), false, false, 0, false);
         when(produtoRepository.travarEmOrdem(anyCollection())).thenReturn(List.of(inativo));
 
-        assertThatThrownBy(() -> service.registrar(pix(new ItemVendaRequestDTO(8L, 1L, null))))
+        assertThatThrownBy(() -> service.registrar(pix(new ItemVendaRequestDTO(8L, 1L, null, null))))
                 .hasMessage("o produto Coleira está inativo");
     }
 }

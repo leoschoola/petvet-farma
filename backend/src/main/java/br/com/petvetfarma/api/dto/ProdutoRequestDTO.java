@@ -28,6 +28,7 @@ public record ProdutoRequestDTO(
         @Digits(integer = 10, fraction = 2, message = "o preço aceita no máximo 2 casas decimais") BigDecimal preco,
         Boolean exigeReceita,
         Boolean controlaValidade,
+        Boolean controlado,
         @PositiveOrZero Long estoqueMinimo,
         Boolean ativo
 ) {

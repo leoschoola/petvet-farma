@@ -97,6 +97,7 @@ public class CatalogoService {
         Produto produto = new Produto(dto.nome().trim(), texto(dto.descricao()), buscarCategoria(dto.categoriaId()),
                 codigo, dto.especie(), dto.tipoVenda(), dto.preco(), Boolean.TRUE.equals(dto.exigeReceita()),
                 Boolean.TRUE.equals(dto.controlaValidade()), valorOuZero(dto.estoqueMinimo()));
+        produto.definirControlado(controlado(dto));
         return paraResponse(List.of(produtoRepository.save(produto))).getFirst();
     }
 
@@ -115,8 +116,18 @@ public class CatalogoService {
         produto.atualizar(dto.nome().trim(), texto(dto.descricao()), buscarCategoria(dto.categoriaId()), codigo,
                 dto.especie(), dto.preco(), Boolean.TRUE.equals(dto.exigeReceita()),
                 Boolean.TRUE.equals(dto.controlaValidade()), valorOuZero(dto.estoqueMinimo()), ativo);
+        produto.definirControlado(controlado(dto));
         // Sem save(): a entidade está "gerenciada" pela transação, e o Hibernate grava a mudança no commit.
         return paraResponse(List.of(produto)).getFirst();
+    }
+
+    /** Controlado (receita com notificação do MAPA) sempre exige receita. */
+    private static boolean controlado(ProdutoRequestDTO dto) {
+        boolean controlado = Boolean.TRUE.equals(dto.controlado());
+        if (controlado && !Boolean.TRUE.equals(dto.exigeReceita())) {
+            throw new RegraNegocioException("remédio controlado precisa estar marcado como \"exige receita\"");
+        }
+        return controlado;
     }
 
     @Transactional(readOnly = true)
