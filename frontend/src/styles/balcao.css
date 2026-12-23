@@ -1,0 +1,300 @@
+/* Balcão e caixa. Blocos com borda fina, como o resto do site; destaque só no total e no troco. */
+
+.balcao__colunas {
+  display: grid;
+  gap: 24px;
+  margin-top: 12px;
+}
+
+@media (min-width: 900px) {
+  .balcao__colunas {
+    grid-template-columns: 1fr 360px;
+    align-items: start;
+  }
+}
+
+.balcao__titulo {
+  font-size: 18px;
+  margin: 20px 0 4px;
+}
+
+.resultados {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+}
+
+.resultados li + li {
+  border-top: 1px solid var(--cor-borda);
+}
+
+.resultados button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 6px 10px;
+  background: none;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.resultados button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.resultados button:hover:not(:disabled) {
+  background: #faf6f3;
+}
+
+.resultados .foto,
+.carrinho .foto {
+  width: 44px;
+  flex: none;
+  font-size: 18px;
+}
+
+.resultados span,
+.carrinho__produto span {
+  display: flex;
+  flex-direction: column;
+}
+
+.resultados small,
+.carrinho small {
+  color: var(--cor-texto-suave);
+}
+
+.carrinho {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  border-top: 1px solid var(--cor-borda);
+}
+
+.carrinho li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px 12px;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--cor-borda);
+}
+
+.carrinho__produto {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  grid-column: 1 / -1;
+}
+
+.carrinho__qtd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.carrinho__qtd label {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.carrinho__qtd input {
+  width: 84px;
+  min-height: 44px;
+  border: 1px solid var(--cor-borda-campo);
+  border-radius: var(--raio);
+  padding: 0 10px;
+  font: inherit;
+}
+
+.carrinho__total {
+  font-family: var(--fonte-titulo);
+  justify-self: end;
+}
+
+.carrinho__receita {
+  grid-column: 1 / -1;
+}
+
+.balcao__pagamento {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+}
+
+.cliente-escolhido {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.cliente-escolhido small {
+  color: var(--cor-texto-suave);
+}
+
+.desconto {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.desconto__linha {
+  display: flex;
+  gap: 8px;
+}
+
+.desconto__linha input {
+  flex: 1;
+  min-width: 0;
+}
+
+.alternar {
+  display: flex;
+  border: 1px solid var(--cor-borda-campo);
+  border-radius: var(--raio);
+  overflow: hidden;
+}
+
+.alternar button {
+  min-width: 48px;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 700;
+  color: var(--cor-texto);
+  cursor: pointer;
+}
+
+.alternar button[aria-pressed='true'] {
+  background: var(--cor-texto);
+  color: #fff;
+}
+
+.totais {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.totais div {
+  display: flex;
+  justify-content: space-between;
+}
+
+.totais dt {
+  color: var(--cor-texto-suave);
+}
+
+.totais dd {
+  margin: 0;
+  font-weight: 700;
+}
+
+.totais__total {
+  padding-top: 8px;
+  border-top: 1px solid var(--cor-borda);
+  font-size: 22px;
+  font-family: var(--fonte-titulo);
+}
+
+.totais__total dt {
+  color: var(--cor-texto);
+}
+
+.totais__troco dd {
+  color: #0f6b3a;
+  font-size: 20px;
+}
+
+.botao--grande {
+  min-height: 52px;
+  font-size: 17px;
+}
+
+.comprovante ul {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 12px;
+}
+
+.comprovante li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px dashed var(--cor-borda);
+}
+
+.comprovante .botao {
+  margin-top: 16px;
+  width: 100%;
+}
+
+.caixa-fechado {
+  padding: 16px;
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+}
+
+.caixa-fechado p {
+  margin: 0;
+}
+
+.resumo-caixa {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 1px;
+  margin: 12px 0 0;
+  background: var(--cor-borda);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+  overflow: hidden;
+}
+
+.resumo-caixa div {
+  background: #fff;
+  padding: 12px;
+}
+
+.resumo-caixa dt {
+  font-size: 13px;
+  color: var(--cor-texto-suave);
+}
+
+.resumo-caixa dd {
+  margin: 2px 0 0;
+  font-weight: 700;
+}
+
+.resumo-caixa__destaque dd {
+  font-family: var(--fonte-titulo);
+  font-size: 22px;
+}
+
+.bloco {
+  margin-top: 28px;
+}
+
+.bloco h2 {
+  font-size: 18px;
+  margin-bottom: 8px;
+}
+
+.taxas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 10px;
+}

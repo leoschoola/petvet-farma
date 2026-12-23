@@ -16,7 +16,9 @@ import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
@@ -44,6 +46,22 @@ public class GlobalExceptionHandler {
                                                                HttpServletRequest request) {
         String mensagem = exception.getBindingResult().getFieldErrors().stream()
                 .map(erro -> erro.getField() + ": " + erro.getDefaultMessage())
+                .sorted()
+                .collect(Collectors.joining("; "));
+        return responder(HttpStatus.BAD_REQUEST, mensagem, request);
+    }
+
+    /**
+     * Validação de parâmetros que não são um objeto só (ex.: uma lista de DTOs no corpo).
+     * O Spring valida cada elemento e junta os erros aqui.
+     */
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    public ResponseEntity<ErrorResponse> tratarValidacaoDeMetodo(HandlerMethodValidationException exception,
+                                                                 HttpServletRequest request) {
+        String mensagem = exception.getAllErrors().stream()
+                .map(erro -> erro instanceof FieldError campo
+                        ? campo.getField() + ": " + campo.getDefaultMessage()
+                        : erro.getDefaultMessage())
                 .sorted()
                 .collect(Collectors.joining("; "));
         return responder(HttpStatus.BAD_REQUEST, mensagem, request);

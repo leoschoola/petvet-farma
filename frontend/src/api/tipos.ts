@@ -92,7 +92,7 @@ export const NOME_PERFIL: Record<Perfil, string> = {
 
 /** UNIDADE: quantidade em unidades. GRANEL: quantidade em gramas e preço por kg. */
 export type TipoVenda = 'UNIDADE' | 'GRANEL';
-export type TipoMovimentacao = 'ENTRADA' | 'AJUSTE_POSITIVO' | 'AJUSTE_NEGATIVO' | 'PERDA';
+export type TipoMovimentacao = 'ENTRADA' | 'AJUSTE_POSITIVO' | 'AJUSTE_NEGATIVO' | 'PERDA' | 'VENDA';
 
 export interface Categoria {
   id: number;
@@ -209,4 +209,130 @@ export const NOME_MOVIMENTACAO: Record<TipoMovimentacao, string> = {
   AJUSTE_POSITIVO: 'Ajuste (+)',
   AJUSTE_NEGATIVO: 'Ajuste (−)',
   PERDA: 'Perda',
+  VENDA: 'Venda',
 };
+
+// ---- Fase 3: balcão e caixa ----
+
+export type FormaPagamento = 'DINHEIRO' | 'PIX' | 'DEBITO' | 'CREDITO';
+export type TipoDesconto = 'VALOR' | 'PERCENTUAL';
+export type StatusCaixa = 'ABERTO' | 'FECHADO';
+export type TipoLancamentoCaixa = 'SANGRIA' | 'SUPRIMENTO';
+
+export const NOME_FORMA: Record<FormaPagamento, string> = {
+  DINHEIRO: 'Dinheiro',
+  PIX: 'Pix',
+  DEBITO: 'Débito',
+  CREDITO: 'Crédito',
+};
+
+export interface ItemVendaPedido {
+  produtoId: number;
+  /** Unidades, ou gramas no granel. */
+  quantidade: number;
+  receitaConferida: boolean;
+}
+
+export interface VendaPedido {
+  clienteId: number | null;
+  itens: ItemVendaPedido[];
+  descontoTipo: TipoDesconto | null;
+  descontoValor: number | null;
+  formaPagamento: FormaPagamento;
+  parcelas: number | null;
+  valorRecebido: number | null;
+}
+
+export interface ItemVenda {
+  produtoId: number;
+  nome: string;
+  tipoVenda: TipoVenda;
+  quantidade: number;
+  precoUnitario: number;
+  total: number;
+  receitaConferida: boolean;
+}
+
+export interface Venda {
+  id: number;
+  caixaId: number;
+  criadoEm: string;
+  vendedor: string;
+  clienteId: number | null;
+  cliente: string | null;
+  itens: ItemVenda[];
+  subtotal: number;
+  desconto: number;
+  total: number;
+  formaPagamento: FormaPagamento;
+  parcelas: number;
+  valorRecebido: number | null;
+  troco: number | null;
+  /** Só para o dono. */
+  taxaPercentual: number | null;
+  taxaValor: number | null;
+}
+
+export interface VendaResumo {
+  id: number;
+  criadoEm: string;
+  vendedor: string;
+  cliente: string | null;
+  total: number;
+  formaPagamento: FormaPagamento;
+  parcelas: number;
+}
+
+export interface LancamentoCaixa {
+  id: number;
+  tipo: TipoLancamentoCaixa;
+  valor: number;
+  motivo: string;
+  usuario: string;
+  criadoEm: string;
+}
+
+export interface ResumoForma {
+  forma: FormaPagamento;
+  quantidade: number;
+  total: number;
+  taxas: number | null;
+}
+
+export interface Caixa {
+  id: number;
+  status: StatusCaixa;
+  abertoPor: string;
+  abertoEm: string;
+  valorAbertura: number;
+  quantidadeVendas: number;
+  totalVendas: number;
+  porForma: ResumoForma[];
+  suprimentos: number;
+  sangrias: number;
+  dinheiroEsperado: number;
+  /** Só para o dono. */
+  taxas: number | null;
+  liquido: number | null;
+  lancamentos: LancamentoCaixa[];
+  fechadoPor: string | null;
+  fechadoEm: string | null;
+  valorContado: number | null;
+  diferenca: number | null;
+  justificativa: string | null;
+}
+
+export interface CaixaResumo {
+  id: number;
+  status: StatusCaixa;
+  abertoEm: string;
+  abertoPor: string;
+  fechadoEm: string | null;
+  diferenca: number | null;
+}
+
+export interface TaxaCartao {
+  forma: 'DEBITO' | 'CREDITO';
+  parcelas: number;
+  percentual: number;
+}

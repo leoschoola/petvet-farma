@@ -1,11 +1,12 @@
 package br.com.petvetfarma.api.model;
 
-/** Tipos de linha do livro-razão de estoque. A venda (fase 3) entra por nova migração. */
+/** Tipos de linha do livro-razão de estoque. VENDA entrou na fase 3 (V4) e sempre aponta para a venda. */
 public enum TipoMovimentacao {
     ENTRADA(true),
     AJUSTE_POSITIVO(true),
     AJUSTE_NEGATIVO(false),
-    PERDA(false);
+    PERDA(false),
+    VENDA(false);
 
     private final boolean entrada;
 

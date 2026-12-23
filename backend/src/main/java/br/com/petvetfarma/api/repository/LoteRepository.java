@@ -23,6 +23,15 @@ public interface LoteRepository extends JpaRepository<Lote, Long> {
             """)
     List<Lote> lotesComSaldoEmOrdemFefo(@Param("produtoId") Long produtoId);
 
+    /** FEFO para venda: só lotes com saldo e dentro da validade. Vencido não se vende. */
+    @Query("""
+            select l from Lote l
+            where l.produto.id = :produtoId and l.quantidadeAtual > 0
+              and (l.validade is null or l.validade >= :hoje)
+            order by l.validade asc nulls last, l.id asc
+            """)
+    List<Lote> lotesVendaveisEmOrdemFefo(@Param("produtoId") Long produtoId, @Param("hoje") LocalDate hoje);
+
     List<Lote> findByProdutoIdOrderByValidadeAscIdAsc(Long produtoId);
 
     /** Saldo de vários produtos numa consulta só (evita N+1 na listagem do estoque). */

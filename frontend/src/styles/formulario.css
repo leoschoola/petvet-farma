@@ -97,6 +97,8 @@
 }
 
 .escolha label {
+  /* O rádio fica invisível dentro do rótulo; sem isto ele "voa" para longe e o clique cai em outro elemento. */
+  position: relative;
   min-height: 44px;
   padding: 0 16px;
   display: inline-flex;

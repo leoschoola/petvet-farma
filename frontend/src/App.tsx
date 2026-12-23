@@ -4,6 +4,8 @@ import Cabecalho from './components/Cabecalho';
 import RotaProtegida from './components/RotaProtegida';
 import Rodape from './components/Rodape';
 import { AuthProvider } from './context/AuthContext';
+import Balcao from './pages/Balcao';
+import CaixaDia from './pages/CaixaDia';
 import Cadastro from './pages/Cadastro';
 import Catalogo from './pages/Catalogo';
 import ClienteDetalhe from './pages/ClienteDetalhe';
@@ -42,6 +44,8 @@ export default function App() {
           <Route path="/estoque" element={<RotaProtegida perfis={[...EQUIPE]}><Estoque /></RotaProtegida>} />
           <Route path="/estoque/novo" element={<RotaProtegida perfis={['DONO', 'FUNCIONARIO']}><NovoProduto /></RotaProtegida>} />
           <Route path="/estoque/:id" element={<RotaProtegida perfis={[...EQUIPE]}><ProdutoEstoque /></RotaProtegida>} />
+          <Route path="/balcao" element={<RotaProtegida perfis={['DONO', 'FUNCIONARIO']}><Balcao /></RotaProtegida>} />
+          <Route path="/caixa" element={<RotaProtegida perfis={['DONO', 'FUNCIONARIO']}><CaixaDia /></RotaProtegida>} />
           <Route path="/equipe" element={<RotaProtegida perfis={['DONO']}><Equipe /></RotaProtegida>} />
           <Route path="*" element={<NaoEncontrada />} />
         </Routes>
