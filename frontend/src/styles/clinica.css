@@ -1,0 +1,197 @@
+/* Clínica: a ficha é lida de cima para baixo. Alergias e pendências sempre à vista, no topo. */
+
+.campo textarea {
+  min-height: 88px;
+  border: 1px solid var(--cor-borda-campo);
+  border-radius: var(--raio);
+  padding: 10px 12px;
+  font-size: 16px;
+  line-height: 1.45;
+  color: var(--cor-texto);
+  width: 100%;
+  resize: vertical;
+}
+
+.ficha-topo {
+  margin: 16px 0 0;
+  padding: 14px 16px;
+  border-left: 4px solid var(--cor-marca);
+  background: #faf6f3;
+}
+
+.ficha-topo dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px 20px;
+  margin: 0;
+}
+
+.ficha-topo dt {
+  font-size: 13px;
+  color: var(--cor-texto-suave);
+}
+
+.ficha-topo dd {
+  margin: 2px 0 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.ficha-topo .alergia dd {
+  color: var(--cor-marca-escura);
+}
+
+.abrir-atendimento {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.abrir-atendimento .campo {
+  flex: 1 1 180px;
+  max-width: 280px;
+}
+
+.lista--links a:not(.botao) {
+  display: block;
+  flex: 1;
+  color: inherit;
+  text-decoration: none;
+}
+
+.lista--links a:not(.botao):hover strong {
+  color: var(--cor-marca);
+}
+
+.soap {
+  display: grid;
+  gap: 16px;
+  max-width: 720px;
+  margin-top: 16px;
+}
+
+.soap h2 {
+  font-size: 18px;
+}
+
+.soap__bloco {
+  border: 0;
+  border-top: 1px solid var(--cor-borda);
+  margin: 0;
+  padding: 16px 0 0;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.soap__bloco legend {
+  float: left;
+  font-family: var(--fonte-titulo);
+  font-size: 18px;
+  font-weight: 700;
+  padding: 0;
+}
+
+.soap__bloco legend + * {
+  clear: both;
+}
+
+.item-receita {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 8px 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--cor-borda);
+}
+
+.item-receita__topo {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.item-receita__larga {
+  grid-column: 1 / -1;
+}
+
+.leitura h2 {
+  font-size: 16px;
+  margin: 20px 0 4px;
+}
+
+.leitura p {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  max-width: 70ch;
+}
+
+.adendo {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-left: 4px solid var(--cor-borda-campo);
+}
+
+.adendo small {
+  color: var(--cor-texto-suave);
+}
+
+.receitas {
+  padding: 12px;
+  border: 1px solid var(--cor-borda);
+  border-left: 4px solid var(--cor-marca);
+  border-radius: var(--raio);
+}
+
+.receitas h2 {
+  font-size: 16px;
+}
+
+.receitas ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.receitas li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+}
+
+.receitas li + li {
+  border-top: 1px solid var(--cor-borda);
+}
+
+.receitas small {
+  display: block;
+  color: var(--cor-texto-suave);
+}
+
+.tabela-rolavel {
+  overflow-x: auto;
+}
+
+.tabela {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 12px;
+}
+
+.tabela th,
+.tabela td {
+  padding: 10px 8px 10px 0;
+  text-align: right;
+  border-bottom: 1px solid var(--cor-borda);
+}
+
+.tabela th:first-child,
+.tabela td:first-child {
+  text-align: left;
+}

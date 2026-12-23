@@ -28,6 +28,7 @@ export default function FormProduto({ inicial, onSalvar }: Props) {
   const [minimo, setMinimo] = useState(inicial ? minimoTexto(inicial) : '0');
   const [exigeReceita, setExigeReceita] = useState(inicial?.exigeReceita ?? false);
   const [controlaValidade, setControlaValidade] = useState(inicial?.controlaValidade ?? false);
+  const [controlado, setControlado] = useState(inicial?.controlado ?? false);
   const [ativo, setAtivo] = useState(inicial?.ativo ?? true);
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
@@ -52,7 +53,8 @@ export default function FormProduto({ inicial, onSalvar }: Props) {
     try {
       await onSalvar({
         nome: nome.trim(), descricao: descricao.trim() || null, categoriaId, codigoBarras: codigo.trim() || null,
-        especie: especie || null, tipoVenda, preco: precoNumero, exigeReceita, controlaValidade, estoqueMinimo: minimoBase,
+        especie: especie || null, tipoVenda, preco: precoNumero, exigeReceita, controlaValidade,
+        controlado: exigeReceita && controlado, estoqueMinimo: minimoBase,
         ...(inicial ? { ativo } : {}),
       });
     } catch (falha) {
@@ -129,6 +131,12 @@ export default function FormProduto({ inicial, onSalvar }: Props) {
         <input type="checkbox" checked={exigeReceita} onChange={(e) => setExigeReceita(e.target.checked)} />
         Exige receita da veterinária
       </label>
+      {exigeReceita && (
+        <label className="checkbox">
+          <input type="checkbox" checked={controlado} onChange={(e) => setControlado(e.target.checked)} />
+          Controlado (só com a receita registrada no sistema)
+        </label>
+      )}
       {inicial && (
         <label className="checkbox">
           <input type="checkbox" checked={ativo} onChange={(e) => setAtivo(e.target.checked)} />

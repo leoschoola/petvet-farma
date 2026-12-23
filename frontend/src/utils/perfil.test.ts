@@ -5,6 +5,6 @@ describe('inicioDoPerfil', () => {
     expect(inicioDoPerfil({ perfil: 'CLIENTE' })).toBe('/meus-pets');
     expect(inicioDoPerfil({ perfil: 'DONO' })).toBe('/equipe');
     expect(inicioDoPerfil({ perfil: 'FUNCIONARIO' })).toBe('/balcao');
-    expect(inicioDoPerfil({ perfil: 'VETERINARIO' })).toBe('/clientes');
+    expect(inicioDoPerfil({ perfil: 'VETERINARIO' })).toBe('/clinica');
   });
 });

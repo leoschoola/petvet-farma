@@ -22,6 +22,7 @@ const MENU: Record<Perfil, { para: string; texto: string }[]> = {
     { para: '/estoque', texto: 'Estoque' },
   ],
   VETERINARIO: [
+    { para: '/clinica', texto: 'Clínica' },
     { para: '/clientes', texto: 'Clientes' },
     { para: '/estoque', texto: 'Estoque' },
   ],
@@ -31,6 +32,7 @@ const MENU: Record<Perfil, { para: string; texto: string }[]> = {
     { para: '/caixa', texto: 'Caixa' },
     { para: '/clientes', texto: 'Clientes' },
     { para: '/estoque', texto: 'Estoque' },
+    { para: '/exames', texto: 'Exames' },
     { para: '/equipe', texto: 'Equipe' },
   ],
 };

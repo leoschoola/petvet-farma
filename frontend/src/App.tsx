@@ -5,6 +5,7 @@ import RotaProtegida from './components/RotaProtegida';
 import Rodape from './components/Rodape';
 import { AuthProvider } from './context/AuthContext';
 import { CarrinhoProvider } from './context/CarrinhoContext';
+import AtendimentoPagina from './pages/AtendimentoPagina';
 import Balcao from './pages/Balcao';
 import CaixaDia from './pages/CaixaDia';
 import Carrinho from './pages/Carrinho';
@@ -12,9 +13,11 @@ import Cadastro from './pages/Cadastro';
 import Catalogo from './pages/Catalogo';
 import ClienteDetalhe from './pages/ClienteDetalhe';
 import Clientes from './pages/Clientes';
+import Clinica from './pages/Clinica';
 import Entrar from './pages/Entrar';
 import Equipe from './pages/Equipe';
 import Estoque from './pages/Estoque';
+import Exames from './pages/Exames';
 import Home from './pages/Home';
 import MeusPedidos from './pages/MeusPedidos';
 import MeusPets from './pages/MeusPets';
@@ -22,8 +25,11 @@ import MinhaConta from './pages/MinhaConta';
 import NaoEncontrada from './pages/NaoEncontrada';
 import PedidoDetalhe from './pages/PedidoDetalhe';
 import PedidosEquipe from './pages/PedidosEquipe';
+import PetClinica from './pages/PetClinica';
 import ProdutoEstoque, { NovoProduto } from './pages/ProdutoEstoque';
+import SaudePet from './pages/SaudePet';
 import './styles/formulario.css';
+import './styles/clinica.css';
 
 const EQUIPE = ['DONO', 'FUNCIONARIO', 'VETERINARIO'] as const;
 
@@ -43,6 +49,11 @@ export default function App() {
           <Route path="/entrar" element={<Entrar />} />
           <Route path="/cadastro" element={<Cadastro />} />
           <Route path="/meus-pets" element={<RotaProtegida perfis={['CLIENTE']}><MeusPets /></RotaProtegida>} />
+          <Route path="/meus-pets/:id" element={<RotaProtegida perfis={['CLIENTE']}><SaudePet /></RotaProtegida>} />
+          <Route path="/clinica" element={<RotaProtegida perfis={['VETERINARIO']}><Clinica /></RotaProtegida>} />
+          <Route path="/clinica/pets/:id" element={<RotaProtegida perfis={['VETERINARIO']}><PetClinica /></RotaProtegida>} />
+          <Route path="/clinica/atendimentos/:id" element={<RotaProtegida perfis={['VETERINARIO']}><AtendimentoPagina /></RotaProtegida>} />
+          <Route path="/exames" element={<RotaProtegida perfis={['DONO']}><Exames /></RotaProtegida>} />
           <Route path="/minha-conta" element={<RotaProtegida perfis={['CLIENTE']}><MinhaConta /></RotaProtegida>} />
           <Route path="/clientes" element={<RotaProtegida perfis={[...EQUIPE]}><Clientes /></RotaProtegida>} />
           <Route path="/clientes/:id" element={<RotaProtegida perfis={[...EQUIPE]}><ClienteDetalhe /></RotaProtegida>} />

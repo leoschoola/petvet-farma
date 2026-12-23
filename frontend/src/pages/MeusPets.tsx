@@ -8,7 +8,7 @@ export default function MeusPets() {
       <h1>Meus pets</h1>
       <p className="pagina__sub">Olá, {usuario?.nome.split(' ')[0]}. Atendemos cães e gatos.</p>
       {usuario?.clienteId ? (
-        <ListaPets clienteId={usuario.clienteId} />
+        <ListaPets clienteId={usuario.clienteId} comSaude />
       ) : (
         <p className="alerta">Sua conta ainda não está ligada a um cadastro de cliente. Fale com a loja.</p>
       )}

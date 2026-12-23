@@ -111,6 +111,8 @@ export interface Produto {
   preco: number;
   exigeReceita: boolean;
   controlaValidade: boolean;
+  /** Controlado: só sai com a receita da veterinária registrada no sistema. */
+  controlado: boolean;
   /** Dado interno: só vem para a equipe (null no catálogo público). */
   estoqueMinimo: number | null;
   ativo: boolean;
@@ -128,6 +130,7 @@ export interface ProdutoPedido {
   preco: number;
   exigeReceita: boolean;
   controlaValidade: boolean;
+  controlado: boolean;
   estoqueMinimo: number;
   ativo?: boolean;
 }
@@ -233,6 +236,8 @@ export interface ItemVendaPedido {
   /** Unidades, ou gramas no granel. */
   quantidade: number;
   receitaConferida: boolean;
+  /** Receita da veterinária que esta linha atende (Fase 5). */
+  prescricaoItemId?: number | null;
 }
 
 export interface VendaPedido {
@@ -448,4 +453,264 @@ export const NOME_STATUS: Record<StatusPedido, string> = {
   RETIRADO: 'Retirado',
   EXPIRADO: 'Expirado',
   CANCELADO: 'Cancelado',
+};
+
+// ---- Fase 5: clínica ----
+
+export type TipoAtendimento = 'CONSULTA' | 'RETORNO' | 'VACINACAO' | 'CIRURGIA' | 'EUTANASIA';
+export type StatusAtendimento = 'RASCUNHO' | 'ASSINADO';
+export type TipoTermo = 'ANESTESIA' | 'CIRURGIA' | 'EUTANASIA';
+export type StatusTermo = 'ASSINADO' | 'RECUSADO';
+export type TipoVacina = 'V8' | 'V10' | 'ANTIRRABICA' | 'GRIPE_CANINA' | 'GIARDIA' | 'V4' | 'V5' | 'FELV';
+export type StatusExame = 'A_CONFERIR' | 'CONFERIDO';
+
+export interface PetClinica {
+  id: number;
+  nome: string;
+  especie: Especie;
+  raca: string;
+  sexo: Sexo;
+  dataNascimento: string;
+  castrado: boolean;
+  tutorId: number;
+  tutor: string;
+  tutorTelefone: string;
+}
+
+export interface FichaClinicaPedido {
+  alergias: string | null;
+  problemasAtivos: string | null;
+  usoContinuo: string | null;
+  pendencias: string | null;
+}
+
+export interface FichaClinica extends FichaClinicaPedido {
+  atualizadoPor: string | null;
+  atualizadoEm: string | null;
+}
+
+export interface AtendimentoResumo {
+  id: number;
+  petId: number;
+  pet: string;
+  tutor: string;
+  tipo: TipoAtendimento;
+  status: StatusAtendimento;
+  veterinaria: string;
+  queixa: string | null;
+  iniciadoEm: string;
+  assinadoEm: string | null;
+}
+
+export interface Vacina {
+  id: number;
+  tipo: TipoVacina;
+  nome: string;
+  aplicadaEm: string;
+  proximaDose: string | null;
+  lote: string | null;
+  naLoja: boolean;
+  registradoPor: string;
+}
+
+export interface VacinaPedido {
+  tipo: TipoVacina;
+  aplicadaEm: string;
+  /** Vazia: a API usa o intervalo padrão da vacina. */
+  proximaDose: string | null;
+  lote: string | null;
+  naLoja: boolean;
+}
+
+export interface VacinaProxima {
+  vacinaId: number;
+  petId: number;
+  pet: string;
+  tutor: string;
+  tutorTelefone: string;
+  tipo: TipoVacina;
+  nome: string;
+  proximaDose: string;
+  atrasada: boolean;
+}
+
+export interface TermoPedido {
+  tipo: TipoTermo;
+  procedimento: string;
+  riscos: string;
+  status: StatusTermo;
+  responsavelNome: string;
+  testemunha1: string | null;
+  testemunha2: string | null;
+}
+
+export interface Termo extends TermoPedido {
+  id: number;
+  petId: number;
+  pet: string;
+  tutor: string;
+  registradoPor: string;
+  registradoEm: string;
+}
+
+export interface FichaPet {
+  pet: PetClinica;
+  alertas: FichaClinica;
+  atendimentos: AtendimentoResumo[];
+  vacinas: Vacina[];
+  termos: Termo[];
+}
+
+export interface PrescricaoPedido {
+  produtoId: number;
+  /** Unidades, ou gramas no granel. */
+  quantidade: number;
+  posologia: string;
+  numeroNotificacao: string | null;
+}
+
+export interface Prescricao extends PrescricaoPedido {
+  id: number;
+  produto: string;
+  tipoVenda: TipoVenda;
+  controlado: boolean;
+}
+
+export interface ExamePedido {
+  id: number;
+  exameTipoId: number;
+  exame: string;
+  parceiroIndicadoId: number;
+  parceiroIndicado: string;
+  valorCobrado: number;
+}
+
+export interface Adendo {
+  id: number;
+  texto: string;
+  autora: string;
+  crmv: string;
+  criadoEm: string;
+}
+
+/** Campos SOAP: Subjetivo, Objetivo, Avaliação e Plano. */
+export interface Atendimento {
+  id: number;
+  /** Trava otimista: volta para a API a cada salvamento; se mudou em outra tela, 409. */
+  versao: number;
+  tipo: TipoAtendimento;
+  status: StatusAtendimento;
+  pet: PetClinica;
+  veterinaria: string;
+  crmv: string | null;
+  termo: Termo | null;
+  queixa: string | null;
+  subjetivo: string | null;
+  objetivo: string | null;
+  pesoKg: number | null;
+  temperatura: number | null;
+  avaliacao: string | null;
+  plano: string | null;
+  proximosPassos: string | null;
+  iniciadoEm: string;
+  assinadoEm: string | null;
+  prescricoes: Prescricao[];
+  exames: ExamePedido[];
+  adendos: Adendo[];
+  podeEditar: boolean;
+}
+
+export interface AtendimentoPedido {
+  versao: number;
+  queixa: string | null;
+  subjetivo: string | null;
+  objetivo: string | null;
+  pesoKg: number | null;
+  temperatura: number | null;
+  avaliacao: string | null;
+  plano: string | null;
+  proximosPassos: string | null;
+  termoId: number | null;
+  prescricoes: PrescricaoPedido[];
+  exames: { exameTipoId: number; parceiroId: number }[];
+}
+
+export interface ExameTipo {
+  id: number;
+  nome: string;
+  preco: number;
+}
+
+export interface Parceiro {
+  id: number;
+  nome: string;
+  telefone: string | null;
+}
+
+/** O dono vê o exame e o dinheiro, sem conteúdo clínico. */
+export interface ExameDono {
+  id: number;
+  exame: string;
+  pet: string;
+  data: string;
+  status: StatusExame;
+  parceiroIndicadoId: number;
+  parceiroIndicado: string;
+  parceiro: string | null;
+  valorCobrado: number;
+  custo: number | null;
+  margem: number | null;
+}
+
+export interface MargemExames {
+  de: string;
+  ate: string;
+  quantidade: number;
+  cobrado: number;
+  custo: number;
+  margem: number;
+  porParceiro: { parceiro: string; quantidade: number; cobrado: number; custo: number; margem: number }[];
+}
+
+export interface ReceitaBalcao {
+  prescricaoItemId: number;
+  petId: number;
+  pet: string;
+  produtoId: number;
+  produto: string;
+  tipoVenda: TipoVenda;
+  preco: number;
+  controlado: boolean;
+  quantidade: number;
+  posologia: string;
+  numeroNotificacao: string | null;
+  veterinaria: string;
+  emitidaEm: string;
+  vendida: boolean;
+}
+
+export const NOME_ATENDIMENTO: Record<TipoAtendimento, string> = {
+  CONSULTA: 'Consulta',
+  RETORNO: 'Retorno',
+  VACINACAO: 'Vacinação',
+  CIRURGIA: 'Cirurgia',
+  EUTANASIA: 'Eutanásia',
+};
+
+export const NOME_TERMO: Record<TipoTermo, string> = {
+  ANESTESIA: 'Anestesia',
+  CIRURGIA: 'Cirurgia',
+  EUTANASIA: 'Eutanásia',
+};
+
+/** Mesmas vacinas, nomes, espécies e intervalo do enum TipoVacina da API. */
+export const VACINAS: Record<TipoVacina, { nome: string; especies: Especie[]; intervaloDias: number }> = {
+  V8: { nome: 'V8 (polivalente)', especies: ['CAO'], intervaloDias: 365 },
+  V10: { nome: 'V10 (polivalente)', especies: ['CAO'], intervaloDias: 365 },
+  ANTIRRABICA: { nome: 'Antirrábica', especies: ['CAO', 'GATO'], intervaloDias: 365 },
+  GRIPE_CANINA: { nome: 'Gripe canina', especies: ['CAO'], intervaloDias: 365 },
+  GIARDIA: { nome: 'Giárdia', especies: ['CAO'], intervaloDias: 365 },
+  V4: { nome: 'V4 (felina)', especies: ['GATO'], intervaloDias: 365 },
+  V5: { nome: 'V5 (felina)', especies: ['GATO'], intervaloDias: 365 },
+  FELV: { nome: 'FeLV (leucemia felina)', especies: ['GATO'], intervaloDias: 365 },
 };

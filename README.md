@@ -82,7 +82,7 @@ cd frontend && npx playwright test        # E2E no modo mock, desktop e celular
 | 2 | Catálogo, estoque como livro-razão, lotes e validade (FEFO), granel por kg | ✅ |
 | 3 | Balcão (leitor de código, granel, desconto, troco) e caixa diário (sangria, fechamento conferido, taxas de cartão só para o dono) | ✅ |
 | 4 | Loja online (carrinho, comprar de novo), reserva com sinal de 20% e trava pessimista, crédito da loja, entrega em 3 km com status e avisos | ✅ |
-| 5 | Clínica: prontuário SOAP, vacinas, receitas, termos, exames terceirizados | |
+| 5 | Clínica: prontuário SOAP com assinatura e adendos, vacinas com próxima dose, receita no balcão (controlado só com ela), termos e PDFs, exames terceirizados com margem | ✅ |
 | 6 | Retenção (jobs, WhatsApp via outbox) e painel do dono | |
 | 7 | Acabamento, segurança e deploy da demo | |
 

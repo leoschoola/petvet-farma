@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { entrar } from '../apoio/util';
+import { entrar, sufixo } from '../apoio/util';
 
 /** Os rádios de escolha ficam escondidos dentro de rótulos-botão: clica-se no rótulo, como a pessoa faz. */
 const escolher = (page: Page, grupo: string, opcao: string | RegExp) =>
@@ -157,5 +157,55 @@ test.describe('Retirada de reserva no balcão', () => {
     await expect(page.getByLabel('Andamento do pedido').locator('[aria-current="step"]')).toHaveText(/Retirado/);
     await page.goto('/caixa');
     await expect(page.getByLabel('Resumo do caixa')).toContainText('R$ 18,32');
+  });
+});
+
+test.describe('Receita da veterinária no balcão', () => {
+  test('controlado só sai com a receita do sistema, e a receita some depois da venda', async ({ page }) => {
+    const notificacao = `MAPA-${sufixo()}`;
+    await entrar(page, 'paula@petvetfarma.dev');
+    await page.goto('/clinica');
+    await page.getByLabel('Buscar paciente').fill('Mia');
+    await page.getByRole('list', { name: 'Pacientes' }).getByRole('link', { name: /^Mia/ }).click();
+    await page.getByRole('button', { name: 'Abrir atendimento' }).click();
+    await page.getByLabel('A: avaliação').fill('Dor pós-operatória.');
+    await page.getByLabel('P: plano').fill('Analgésico por 3 dias.');
+    await page.getByLabel('Próximos passos').fill('Rever em 3 dias.');
+    await page.getByLabel('Adicionar produto').fill('Tramadol');
+    await page.getByRole('list', { name: 'Produtos encontrados' }).getByRole('button', { name: /Tramadol/ }).click();
+    await page.getByLabel('Como usar').fill('1 comprimido a cada 12 horas');
+    await page.getByRole('button', { name: 'Salvar rascunho' }).click();
+    await expect(page.getByRole('alert')).toContainText(/informe o número da notificação/i);
+    await page.getByLabel('Número da notificação (MAPA)').fill(notificacao);
+    await page.getByRole('button', { name: 'Assinar', exact: true }).click();
+    await page.getByRole('button', { name: 'Assinar agora' }).click();
+    await expect(page.getByRole('status')).toContainText('Assinado por');
+    await page.getByRole('button', { name: 'Sair' }).click();
+
+    await entrar(page, 'bruno@petvetfarma.dev');
+    await abrirCaixaNovo(page, '50');
+    await page.goto('/balcao');
+    // Sem receita, o servidor recusa.
+    await page.getByLabel('Código de barras ou nome').fill('7891000000090');
+    await page.getByLabel('Código de barras ou nome').press('Enter');
+    await expect(page.getByRole('list', { name: 'Itens da venda' })).toContainText('Controlado');
+    await escolher(page, 'Pagamento', 'Pix');
+    await page.getByRole('button', { name: 'Finalizar venda' }).click();
+    await expect(page.getByRole('alert')).toContainText(/só sai com a receita da veterinária/i);
+
+    const escolherAna = async () => {
+      await page.getByLabel('Cliente (opcional)').fill('Ana Souza');
+      await page.getByRole('list', { name: 'Clientes encontrados' }).getByRole('button', { name: /Ana Souza/ }).click();
+    };
+    await escolherAna();
+    const receitas = page.getByRole('region', { name: 'Receitas da veterinária' });
+    await receitas.getByRole('listitem').filter({ hasText: notificacao }).getByRole('button').click();
+    await expect(page.getByRole('list', { name: 'Itens da venda' })).toContainText('Receita de Dra. Paula Reis para Mia');
+    await page.getByRole('button', { name: 'Finalizar venda' }).click();
+    await page.getByRole('dialog', { name: 'Venda registrada' }).getByRole('button', { name: 'Nova venda' }).click();
+
+    await escolherAna();
+    await expect(receitas).toContainText('Amoxicilina'); // a do atendimento da demonstração continua lá
+    await expect(receitas).not.toContainText(notificacao);
   });
 });
