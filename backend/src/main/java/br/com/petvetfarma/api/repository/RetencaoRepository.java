@@ -18,7 +18,7 @@ public class RetencaoRepository {
     private static final String SQL = """
             select c.id as cliente_id, max(v.quando) as ultima_visita
             from visita_cliente v join cliente c on c.id = v.cliente_id
-            where (not exists (select 1 from pet p where p.cliente_id = c.id)
+            where c.anonimizado_em is null and (not exists (select 1 from pet p where p.cliente_id = c.id)
                    or exists (select 1 from pet p where p.cliente_id = c.id and p.ativo
                               and not exists (select 1 from atendimento a where a.pet_id = p.id and a.tipo = 'EUTANASIA' and a.status = 'ASSINADO')))
             """;

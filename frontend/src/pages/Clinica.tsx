@@ -55,6 +55,7 @@ export default function Clinica() {
                   <small>{p.especie === 'CAO' ? 'Cão' : 'Gato'} · {p.raca} · {idade(p.dataNascimento)}</small>
                   <small>Tutor: {p.tutor}</small>
                 </Link>
+                {!p.ativo && <span className="selo selo--off">Arquivado</span>}
               </li>
             ))}
           </ul>

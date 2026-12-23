@@ -9,6 +9,7 @@ interface AuthValor {
   carregando: boolean;
   entrar: (email: string, senha: string) => Promise<Usuario>;
   cadastrar: (pedido: authApi.CadastroPedido) => Promise<Usuario>;
+  trocarSenha: (senhaAtual: string, novaSenha: string) => Promise<void>;
   /** Sair pelo botão. A sessão que expira não usa isto: ela volta ao login lembrando a tela. */
   sair: () => void;
   /** true depois de sair pelo botão: a RotaProtegida manda ao início, não ao login. */
@@ -62,9 +63,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return resposta.usuario;
   }, []);
 
+  const trocarSenha = useCallback(async (senhaAtual: string, novaSenha: string) => {
+    guardarToken((await authApi.trocarSenha(senhaAtual, novaSenha)).token);
+  }, []);
+
   const valor = useMemo(
-    () => ({ usuario, carregando, entrar, cadastrar, sair, saiuPorVontade }),
-    [usuario, carregando, entrar, cadastrar, sair, saiuPorVontade],
+    () => ({ usuario, carregando, entrar, cadastrar, trocarSenha, sair, saiuPorVontade }),
+    [usuario, carregando, entrar, cadastrar, trocarSenha, sair, saiuPorVontade],
   );
   return <AuthContexto.Provider value={valor}>{children}</AuthContexto.Provider>;
 }

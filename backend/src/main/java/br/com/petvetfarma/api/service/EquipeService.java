@@ -63,7 +63,7 @@ public class EquipeService {
         if (id.equals(usuarioLogadoService.atual().id())) {
             throw new RegraNegocioException("você não pode desativar a própria conta");
         }
-        Usuario usuario = usuarioRepository.findById(id)
+        Usuario usuario = usuarioRepository.travar(id)
                 .filter(u -> u.getPerfil().ehEquipe())
                 .orElseThrow(() -> new RecursoNaoEncontradoException("membro da equipe não encontrado"));
         // Sem save(): a entidade está "gerenciada" pela transação, e o Hibernate grava

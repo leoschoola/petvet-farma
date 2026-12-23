@@ -21,8 +21,24 @@ class JwtServiceTest {
     }
 
     @Test
-    void tokenGeradoDevolveOIdDoUsuario() {
-        assertThat(jwt.extrairUsuarioId(jwt.gerarToken(usuario()))).isEqualTo(42L);
+    void tokenGeradoDevolveOIdEAVersaoDaCredencial() {
+        assertThat(jwt.ler(jwt.gerarToken(usuario()))).isEqualTo(new JwtService.Credencial(42L, 0));
+    }
+
+    @Test
+    void trocarASenhaMudaAVersaoDoProximoToken() {
+        Usuario u = usuario();
+        u.trocarSenha("outro-hash");
+
+        assertThat(jwt.ler(jwt.gerarToken(u)).versao()).isEqualTo(1);
+    }
+
+    @Test
+    void tokenSemVersaoEhRecusado() {
+        String antigo = io.jsonwebtoken.Jwts.builder().subject("42")
+                .signWith(io.jsonwebtoken.security.Keys.hmacShaKeyFor(java.util.Base64.getDecoder().decode(SEGREDO))).compact();
+
+        assertThatThrownBy(() -> jwt.ler(antigo)).isInstanceOf(JwtException.class);
     }
 
     @Test
@@ -33,21 +49,21 @@ class JwtServiceTest {
         char trocado = token.charAt(meio) == 'A' ? 'B' : 'A';
         String adulterado = token.substring(0, meio) + trocado + token.substring(meio + 1);
 
-        assertThatThrownBy(() -> jwt.extrairUsuarioId(adulterado)).isInstanceOf(JwtException.class);
+        assertThatThrownBy(() -> jwt.ler(adulterado)).isInstanceOf(JwtException.class);
     }
 
     @Test
     void tokenDeOutraChaveEhRecusado() {
         JwtService outro = new JwtService("b3V0cm8tc2VncmVkby1jb20tbWFpcy1kZS0zMi1ieXRlcy0hIQ==", 60);
 
-        assertThatThrownBy(() -> jwt.extrairUsuarioId(outro.gerarToken(usuario()))).isInstanceOf(JwtException.class);
+        assertThatThrownBy(() -> jwt.ler(outro.gerarToken(usuario()))).isInstanceOf(JwtException.class);
     }
 
     @Test
     void tokenExpiradoEhRecusado() {
         JwtService expiraNaHora = new JwtService(SEGREDO, -1);
 
-        assertThatThrownBy(() -> jwt.extrairUsuarioId(expiraNaHora.gerarToken(usuario())))
+        assertThatThrownBy(() -> jwt.ler(expiraNaHora.gerarToken(usuario())))
                 .isInstanceOf(JwtException.class);
     }
 }

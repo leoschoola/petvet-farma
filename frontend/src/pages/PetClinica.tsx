@@ -43,6 +43,8 @@ export default function PetClinica() {
     carregar();
   };
 
+  const arquivado = ficha?.pet.ativo === false;
+
   return (
     <section className="container pagina">
       <Link to="/clinica">← Clínica</Link>
@@ -53,11 +55,12 @@ export default function PetClinica() {
           <p className="pagina__sub" style={{ marginBottom: 0 }}>
             {ficha.pet.especie === 'CAO' ? 'Cão' : 'Gato'} · {ficha.pet.raca} · {ficha.pet.sexo === 'MACHO' ? 'macho' : 'fêmea'}
             {ficha.pet.castrado ? ' castrado' : ''} · {idade(ficha.pet.dataNascimento)}
-            <br />Tutor: {ficha.pet.tutor}, {formatarTelefone(ficha.pet.tutorTelefone)}
+            <br />Tutor: {ficha.pet.tutor}{ficha.pet.tutorTelefone && `, ${formatarTelefone(ficha.pet.tutorTelefone)}`}
           </p>
-          <AlertasPet petId={id} alertas={ficha.alertas} onSalvo={(alertas) => setFicha({ ...ficha, alertas })} />
+          {arquivado && <p role="note" className="alerta">Pet arquivado: o prontuário fica só para consulta, pelos 5 anos da norma do CFMV.</p>}
+          <AlertasPet petId={id} alertas={ficha.alertas} onSalvo={arquivado ? undefined : (alertas) => setFicha({ ...ficha, alertas })} />
 
-          <div className="abrir-atendimento">
+          {!arquivado && <div className="abrir-atendimento">
             <div className="campo">
               <label htmlFor="tipo-atendimento">Novo atendimento</label>
               <select id="tipo-atendimento" value={tipo} onChange={(e) => setTipo(e.target.value as TipoAtendimento)}>
@@ -65,7 +68,7 @@ export default function PetClinica() {
               </select>
             </div>
             <button type="button" className="botao" onClick={abrir} disabled={abrindo}>Abrir atendimento</button>
-          </div>
+          </div>}
 
           <div className="secao">
             <h2>Histórico</h2>
@@ -87,7 +90,7 @@ export default function PetClinica() {
           <div className="secao">
             <div className="cabecalho-secao">
               <h2>Vacinas</h2>
-              <button type="button" className="botao botao--contorno" onClick={() => setModal('vacina')}>Registrar vacina</button>
+              {!arquivado && <button type="button" className="botao botao--contorno" onClick={() => setModal('vacina')}>Registrar vacina</button>}
             </div>
             <ListaVacinas vacinas={ficha.vacinas} onAnular={setAnulando} />
           </div>
@@ -95,7 +98,7 @@ export default function PetClinica() {
           <div className="secao">
             <div className="cabecalho-secao">
               <h2>Termos</h2>
-              <button type="button" className="botao botao--contorno" onClick={() => setModal('termo')}>Novo termo</button>
+              {!arquivado && <button type="button" className="botao botao--contorno" onClick={() => setModal('termo')}>Novo termo</button>}
             </div>
             {ficha.termos.length === 0 ? <p className="pagina__sub">Nenhum termo registrado.</p> : (
               <ul className="lista" aria-label="Termos">

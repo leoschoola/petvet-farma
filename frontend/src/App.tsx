@@ -1,5 +1,6 @@
 import { Route, Routes } from 'react-router-dom';
 import { USAR_MOCK } from './api/config';
+import AoTrocarDeTela from './components/AoTrocarDeTela';
 import Cabecalho from './components/Cabecalho';
 import RotaProtegida from './components/RotaProtegida';
 import Rodape from './components/Rodape';
@@ -28,6 +29,7 @@ import Painel from './pages/Painel';
 import PedidoDetalhe from './pages/PedidoDetalhe';
 import PedidosEquipe from './pages/PedidosEquipe';
 import PetClinica from './pages/PetClinica';
+import Privacidade from './pages/Privacidade';
 import ProdutoEstoque, { NovoProduto } from './pages/ProdutoEstoque';
 import Retencao from './pages/Retencao';
 import SaudePet from './pages/SaudePet';
@@ -41,6 +43,7 @@ export default function App() {
   return (
     <AuthProvider>
       <CarrinhoProvider>
+      <AoTrocarDeTela />
       <Cabecalho />
       {USAR_MOCK && (
         <p className="aviso-demo" role="note">
@@ -61,7 +64,7 @@ export default function App() {
           <Route path="/retencao" element={<RotaProtegida perfis={['DONO']}><Retencao /></RotaProtegida>} />
           <Route path="/area-entrega" element={<RotaProtegida perfis={['DONO']}><AreaEntrega /></RotaProtegida>} />
           <Route path="/exames" element={<RotaProtegida perfis={['DONO']}><Exames /></RotaProtegida>} />
-          <Route path="/minha-conta" element={<RotaProtegida perfis={['CLIENTE']}><MinhaConta /></RotaProtegida>} />
+          <Route path="/minha-conta" element={<RotaProtegida><MinhaConta /></RotaProtegida>} />
           <Route path="/clientes" element={<RotaProtegida perfis={[...EQUIPE]}><Clientes /></RotaProtegida>} />
           <Route path="/clientes/:id" element={<RotaProtegida perfis={[...EQUIPE]}><ClienteDetalhe /></RotaProtegida>} />
           <Route path="/produtos" element={<Catalogo />} />
@@ -75,6 +78,7 @@ export default function App() {
           <Route path="/balcao" element={<RotaProtegida perfis={['DONO', 'FUNCIONARIO']}><Balcao /></RotaProtegida>} />
           <Route path="/caixa" element={<RotaProtegida perfis={['DONO', 'FUNCIONARIO']}><CaixaDia /></RotaProtegida>} />
           <Route path="/equipe" element={<RotaProtegida perfis={['DONO']}><Equipe /></RotaProtegida>} />
+          <Route path="/privacidade" element={<Privacidade />} />
           <Route path="*" element={<NaoEncontrada />} />
         </Routes>
       </main>

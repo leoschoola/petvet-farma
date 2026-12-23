@@ -15,6 +15,11 @@ export function cadastrar(pedido: CadastroPedido): Promise<LoginResposta> {
   return requisicao('/auth/cadastro', { method: 'POST', body: JSON.stringify(pedido) });
 }
 
+/** Os outros aparelhos saem da conta. Este continua, com o token novo da resposta. */
+export function trocarSenha(senhaAtual: string, novaSenha: string): Promise<LoginResposta> {
+  return requisicao('/auth/senha', { method: 'PUT', body: JSON.stringify({ senhaAtual, novaSenha }) });
+}
+
 export function eu(): Promise<Usuario> {
   return requisicao('/auth/eu');
 }

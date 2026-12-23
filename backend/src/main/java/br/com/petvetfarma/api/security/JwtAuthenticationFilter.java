@@ -44,11 +44,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String cabecalho = request.getHeader(HttpHeaders.AUTHORIZATION);
         if (cabecalho != null && cabecalho.startsWith(PREFIXO)) {
             try {
-                Long usuarioId = jwtService.extrairUsuarioId(cabecalho.substring(PREFIXO.length()).trim());
+                JwtService.Credencial credencial = jwtService.ler(cabecalho.substring(PREFIXO.length()).trim());
                 // Busca no banco a cada requisição: quem foi desativado pelo dono perde o acesso
                 // na hora, sem esperar o token expirar. O perfil também vem do banco, não do token.
-                usuarioRepository.findById(usuarioId)
-                        .filter(usuario -> usuario.isAtivo())
+                // A versão também: trocar a senha derruba os tokens antigos, inclusive um que tenha sido roubado.
+                usuarioRepository.findById(credencial.usuarioId())
+                        .filter(usuario -> usuario.isAtivo() && usuario.getCredencialVersao() == credencial.versao())
                         .ifPresent(usuario -> {
                             UsuarioLogado logado = new UsuarioLogado(usuario.getId(), usuario.getPerfil());
                             var autenticacao = new UsernamePasswordAuthenticationToken(logado, null,

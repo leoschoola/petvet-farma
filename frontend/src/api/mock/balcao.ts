@@ -47,6 +47,8 @@ export interface RetiradaNoCaixa {
 type Db = EstoqueDb & BalcaoDb & ClinicaDb & { pedidos?: RetiradaNoCaixa[] };
 export interface FerramentasBalcao extends Ferramentas {
   nomeCliente: (id: number) => string | null;
+  /** true se o cadastro foi anonimizado: não dá para vender para ele. */
+  clienteRemovido?: (id: number) => boolean;
 }
 
 export const OPERA: Perfil[] = ['DONO', 'FUNCIONARIO'];
@@ -341,7 +343,7 @@ export async function rotearBalcao(db: Db, metodo: string, caminho: string, corp
       throw f.erro(422, 'desconto acima de 10% só com o dono');
     }
     const clienteId = (corpo.clienteId as number | null | undefined) ?? null;
-    if (clienteId !== null && f.nomeCliente(clienteId) === null) throw f.erro(422, 'cliente não encontrado');
+    if (clienteId !== null && (f.nomeCliente(clienteId) === null || f.clienteRemovido?.(clienteId))) throw f.erro(422, 'cliente não encontrado');
 
     const agora = new Date().toISOString();
     const venda: VendaDb = {

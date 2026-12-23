@@ -3,6 +3,7 @@ package br.com.petvetfarma.api.controller;
 import br.com.petvetfarma.api.dto.CadastroClienteRequestDTO;
 import br.com.petvetfarma.api.dto.LoginRequestDTO;
 import br.com.petvetfarma.api.dto.LoginResponseDTO;
+import br.com.petvetfarma.api.dto.TrocarSenhaRequestDTO;
 import br.com.petvetfarma.api.dto.UsuarioResponseDTO;
 import br.com.petvetfarma.api.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -13,6 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -40,6 +42,12 @@ public class AuthController {
     @Operation(summary = "Cadastro de cliente pelo app (já devolve o token)")
     public ResponseEntity<LoginResponseDTO> cadastrar(@Valid @RequestBody CadastroClienteRequestDTO dto) {
         return ResponseEntity.status(HttpStatus.CREATED).body(authService.cadastrarCliente(dto));
+    }
+
+    @PutMapping("/senha")
+    @Operation(summary = "Troca a própria senha. Os outros aparelhos saem da conta; este recebe um token novo")
+    public LoginResponseDTO trocarSenha(@Valid @RequestBody TrocarSenhaRequestDTO dto, HttpServletRequest request) {
+        return authService.trocarSenha(dto, request.getRemoteAddr());
     }
 
     @GetMapping("/eu")

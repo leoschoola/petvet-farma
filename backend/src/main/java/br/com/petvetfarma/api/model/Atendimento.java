@@ -192,7 +192,10 @@ public class Atendimento {
         this.crmvAssinatura = crmv;
         this.pacienteNome = pet.getNome();
         this.pacienteDescricao = (pet.getEspecie() == Especie.CAO ? "cão" : "gato") + ", " + pet.getRaca().getNome();
-        this.tutorNome = pet.getCliente().getNome();
+        // Se o tutor excluiu o cadastro com o rascunho aberto, vale o nome guardado naquela hora.
+        if (tutorNome == null || !pet.getCliente().isAnonimizado()) {
+            this.tutorNome = pet.getCliente().getNome();
+        }
         this.assinadoEm = agora;
         this.atualizadoEm = agora;
     }

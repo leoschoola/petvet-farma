@@ -158,6 +158,7 @@ public class VendaService {
         }
 
         Cliente cliente = dto.clienteId() == null ? null : clienteRepository.findById(dto.clienteId())
+                .filter(c -> !c.isAnonimizado())
                 .orElseThrow(() -> new RegraNegocioException("cliente não encontrado"));
 
         // 4) Grava a venda (o id sai do banco) e depois as saídas do estoque apontando para ela.

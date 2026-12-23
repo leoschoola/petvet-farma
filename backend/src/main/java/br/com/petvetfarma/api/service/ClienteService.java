@@ -15,6 +15,7 @@ import br.com.petvetfarma.api.security.UsuarioLogado;
 import br.com.petvetfarma.api.security.UsuarioLogadoService;
 import br.com.petvetfarma.api.validacao.Documentos;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
@@ -49,7 +50,7 @@ public class ClienteService {
                     : clienteRepository.findTop20ByCpfStartingWithOrderByNomeAsc(digitos);
         } else {
             encontrados = texto.length() < 2 ? List.of()
-                    : clienteRepository.findTop20ByNomeContainingIgnoreCaseOrderByNomeAsc(texto);
+                    : clienteRepository.findTop20ByAnonimizadoEmIsNullAndNomeContainingIgnoreCaseOrderByNomeAsc(texto);
         }
         return encontrados.stream().map(clienteMapper::paraResumo).toList();
     }
@@ -68,12 +69,14 @@ public class ClienteService {
 
     @Transactional(readOnly = true)
     public ClienteResponseDTO buscarPorId(Long id) {
-        return clienteMapper.paraResponse(buscarComPermissao(id));
+        return clienteMapper.paraResponse(buscarAtivoComPermissao(id));
     }
 
     @Transactional
     public ClienteResponseDTO atualizar(Long id, AtualizarClienteRequestDTO dto) {
-        Cliente cliente = buscarComPermissao(id);
+        // Trava: sem ela, salvar durante uma exclusão gravaria de volta os dados que acabaram de ser apagados.
+        travar(id);
+        Cliente cliente = buscarAtivoComPermissao(id);
         cliente.atualizarContato(dto.nome().trim(), Documentos.apenasDigitos(dto.telefone()),
                 vazioParaNulo(dto.email()), clienteMapper.paraEndereco(dto.endereco()));
         cliente.definirConsentimentoWhatsapp(Boolean.TRUE.equals(dto.consentimentoWhatsapp()));
@@ -94,6 +97,22 @@ public class ClienteService {
             throw new AcessoNegadoException("você só pode acessar os seus próprios dados");
         }
         return cliente;
+    }
+
+    /** Para mexer no cadastro ou vender: quem foi anonimizado não existe mais. O prontuário usa o método de cima. */
+    @Transactional(readOnly = true)
+    public Cliente buscarAtivoComPermissao(Long clienteId) {
+        Cliente cliente = buscarComPermissao(clienteId);
+        if (cliente.isAnonimizado()) {
+            throw new RecursoNaoEncontradoException("cliente não encontrado");
+        }
+        return cliente;
+    }
+
+    /** Quem vai gravar algo do cliente trava antes de ler, para não cruzar com a exclusão do cadastro. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void travar(Long clienteId) {
+        clienteRepository.travar(clienteId);
     }
 
     private static String vazioParaNulo(String valor) {

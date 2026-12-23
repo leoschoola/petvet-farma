@@ -129,7 +129,7 @@ public class ClinicaService {
 
     @Transactional
     public FichaClinicaDTO atualizarFicha(Long petId, FichaClinicaRequestDTO dto) {
-        buscarPet(petId);
+        buscarPetAtivo(petId);
         FichaClinica ficha = fichaRepository.findById(petId).orElseGet(() -> new FichaClinica(petId));
         if (!Objects.equals(ficha.getVersao(), dto.versao())) {
             throw new ConflitoException("os alertas mudaram em outra tela: recarregue para não perder nada");
@@ -271,6 +271,9 @@ public class ClinicaService {
         Atendimento a = atendimentoRepository.buscarCompleto(id)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("atendimento não encontrado"));
         exigirTutorOuEquipe(a.getPet());
+        if (a.getPet().getCliente().isAnonimizado() && usuarioLogadoService.atual().perfil() != Perfil.VETERINARIO) {
+            throw new AcessoNegadoException("o cadastro foi removido: só a veterinária acessa os documentos");
+        }
         if (a.isRascunho()) {
             if (usuarioLogadoService.atual().perfil() == Perfil.CLIENTE) {
                 throw new RecursoNaoEncontradoException("atendimento não encontrado"); // rascunho não existe para o tutor

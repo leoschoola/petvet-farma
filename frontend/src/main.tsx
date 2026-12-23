@@ -9,11 +9,14 @@ import '@fontsource/dm-sans/500.css';
 import '@fontsource/dm-sans/700.css';
 import './styles/global.css';
 import App from './App';
+import LimiteDeErro from './components/LimiteDeErro';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
-      <App />
+      <LimiteDeErro>
+        <App />
+      </LimiteDeErro>
     </BrowserRouter>
   </StrictMode>,
 );

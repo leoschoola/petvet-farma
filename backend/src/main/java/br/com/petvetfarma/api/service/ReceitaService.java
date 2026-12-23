@@ -37,7 +37,7 @@ public class ReceitaService {
 
     @Transactional(readOnly = true)
     public List<ReceitaBalcaoDTO> doCliente(Long clienteId) {
-        clienteService.buscarComPermissao(clienteId);
+        clienteService.buscarAtivoComPermissao(clienteId);
         List<PrescricaoItem> itens = prescricaoRepository.receitasDoCliente(clienteId,
                 LocalDateTime.now(relogio).minusDays(DIAS_VALIDADE_NO_BALCAO));
         Set<Long> vendidas = itens.isEmpty() ? Set.of()

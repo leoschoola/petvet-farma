@@ -1,5 +1,6 @@
 package br.com.petvetfarma.api.model;
 
+import br.com.petvetfarma.api.exception.RegraNegocioException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -17,6 +18,9 @@ import java.time.LocalDateTime;
 @Table(name = "cliente")
 public class Cliente {
 
+    /** O que vendas e pedidos antigos passam a mostrar no lugar do nome. */
+    public static final String NOME_REMOVIDO = "Cadastro removido";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -29,34 +33,35 @@ public class Cliente {
     @Column(nullable = false, length = 120)
     private String nome;
 
-    @Column(nullable = false, length = 11, unique = true)
+    // Daqui até a UF, nulo só depois de anonimizado. Quem garante é o CHECK cliente_completo_ou_anonimizado (V8).
+    @Column(length = 11, unique = true)
     private String cpf;
 
-    @Column(nullable = false, length = 11)
+    @Column(length = 11)
     private String telefone;
 
     @Column(length = 160)
     private String email;
 
-    @Column(nullable = false, length = 8)
+    @Column(length = 8)
     private String cep;
 
-    @Column(nullable = false, length = 160)
+    @Column(length = 160)
     private String logradouro;
 
-    @Column(nullable = false, length = 20)
+    @Column(length = 20)
     private String numero;
 
     @Column(length = 80)
     private String complemento;
 
-    @Column(nullable = false, length = 80)
+    @Column(length = 80)
     private String bairro;
 
-    @Column(nullable = false, length = 80)
+    @Column(length = 80)
     private String cidade;
 
-    @Column(nullable = false, length = 2)
+    @Column(length = 2)
     private String uf;
 
     @Column(name = "consentimento_whatsapp", nullable = false)
@@ -67,6 +72,13 @@ public class Cliente {
 
     @Column(name = "criado_em", nullable = false)
     private LocalDateTime criadoEm;
+
+    @Column(name = "anonimizado_em")
+    private LocalDateTime anonimizadoEm;
+
+    /** Quem confirmou a exclusão: o próprio cliente ou o dono. É a prova de que o pedido foi atendido. */
+    @Column(name = "anonimizado_por")
+    private Long anonimizadoPor;
 
     protected Cliente() {
     }
@@ -109,6 +121,25 @@ public class Cliente {
         this.usuario = usuario;
     }
 
+    /**
+     * LGPD: apaga os dados pessoais e solta a conta de login. A linha continua existindo porque vendas, pedidos e
+     * prontuários apontam para ela; sem CPF, telefone e endereço, ninguém mais sabe de quem era.
+     */
+    public void anonimizar(Long porUsuarioId, LocalDateTime agora) {
+        if (isAnonimizado()) {
+            throw new RegraNegocioException("este cadastro já foi removido");
+        }
+        this.nome = NOME_REMOVIDO;
+        this.cpf = null;
+        this.telefone = null;
+        this.email = null;
+        aplicarEndereco(new Endereco(null, null, null, null, null, null, null));
+        definirConsentimentoWhatsapp(false);
+        this.usuario = null;
+        this.anonimizadoEm = agora;
+        this.anonimizadoPor = porUsuarioId;
+    }
+
     private void aplicarEndereco(Endereco endereco) {
         this.cep = endereco.cep();
         this.logradouro = endereco.logradouro();
@@ -128,6 +159,7 @@ public class Cliente {
     public Endereco getEndereco() { return new Endereco(cep, logradouro, numero, complemento, bairro, cidade, uf); }
     public boolean isConsentimentoWhatsapp() { return consentimentoWhatsapp; }
     public LocalDateTime getConsentimentoEm() { return consentimentoEm; }
+    public boolean isAnonimizado() { return anonimizadoEm != null; }
     public LocalDateTime getCriadoEm() { return criadoEm; }
 
     /** Só para testes unitários. */

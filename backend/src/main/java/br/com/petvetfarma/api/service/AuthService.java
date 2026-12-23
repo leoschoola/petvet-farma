@@ -3,9 +3,11 @@ package br.com.petvetfarma.api.service;
 import br.com.petvetfarma.api.dto.CadastroClienteRequestDTO;
 import br.com.petvetfarma.api.dto.LoginRequestDTO;
 import br.com.petvetfarma.api.dto.LoginResponseDTO;
+import br.com.petvetfarma.api.dto.TrocarSenhaRequestDTO;
 import br.com.petvetfarma.api.dto.UsuarioResponseDTO;
 import br.com.petvetfarma.api.exception.ConflitoException;
 import br.com.petvetfarma.api.exception.CredenciaisInvalidasException;
+import br.com.petvetfarma.api.exception.RegraNegocioException;
 import br.com.petvetfarma.api.mapper.ClienteMapper;
 import br.com.petvetfarma.api.mapper.UsuarioMapper;
 import br.com.petvetfarma.api.model.Cliente;
@@ -34,6 +36,7 @@ public class AuthService {
     private final JwtService jwtService;
     private final LoginTentativasService loginTentativas;
     private final UsuarioLogadoService usuarioLogadoService;
+    private final ConferenciaDeSenhaService conferenciaDeSenha;
     private final UsuarioMapper usuarioMapper;
     private final ClienteMapper clienteMapper;
 
@@ -46,14 +49,15 @@ public class AuthService {
 
     public AuthService(UsuarioRepository usuarioRepository, ClienteRepository clienteRepository,
                        PasswordEncoder passwordEncoder, JwtService jwtService, LoginTentativasService loginTentativas,
-                       UsuarioLogadoService usuarioLogadoService, UsuarioMapper usuarioMapper,
-                       ClienteMapper clienteMapper) {
+                       UsuarioLogadoService usuarioLogadoService, ConferenciaDeSenhaService conferenciaDeSenha,
+                       UsuarioMapper usuarioMapper, ClienteMapper clienteMapper) {
         this.usuarioRepository = usuarioRepository;
         this.clienteRepository = clienteRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.loginTentativas = loginTentativas;
         this.usuarioLogadoService = usuarioLogadoService;
+        this.conferenciaDeSenha = conferenciaDeSenha;
         this.usuarioMapper = usuarioMapper;
         this.clienteMapper = clienteMapper;
         this.hashFicticio = passwordEncoder.encode("senha-que-ninguem-usa");
@@ -106,6 +110,17 @@ public class AuthService {
 
         return new LoginResponseDTO(jwtService.gerarToken(usuario),
                 usuarioMapper.paraResponse(usuario, cliente.getId()));
+    }
+
+    /** Soma 1 na versão da credencial: todo token emitido antes para de valer. Por isso devolve um novo. */
+    @Transactional
+    public LoginResponseDTO trocarSenha(TrocarSenhaRequestDTO dto, String ip) {
+        Usuario usuario = conferenciaDeSenha.conferir(dto.senhaAtual(), ip);
+        if (dto.novaSenha().equals(dto.senhaAtual())) {
+            throw new RegraNegocioException("a nova senha precisa ser diferente da atual");
+        }
+        usuario.trocarSenha(passwordEncoder.encode(dto.novaSenha()));
+        return new LoginResponseDTO(jwtService.gerarToken(usuario), paraResponse(usuario));
     }
 
     @Transactional(readOnly = true)
