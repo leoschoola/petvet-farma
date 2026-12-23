@@ -722,3 +722,66 @@ export const VACINAS: Record<TipoVacina, { nome: string; grupo: string; especies
   V5: { nome: 'V5 (felina)', grupo: 'POLIVALENTE_FELINA', especies: ['GATO'], intervaloDias: 365 },
   FELV: { nome: 'FeLV (leucemia felina)', grupo: 'FELV', especies: ['GATO'], intervaloDias: 365 },
 };
+
+// ---------- Fase 6: retenção e painel ----------
+
+export type TipoMensagem = 'PEDIDO' | 'VACINA' | 'SUMIDO';
+export type StatusMensagem = 'PENDENTE' | 'ENVIANDO' | 'ENVIADA' | 'FALHOU' | 'CANCELADA';
+
+export interface Mensagem {
+  id: number;
+  clienteId: number;
+  cliente: string;
+  tipo: TipoMensagem;
+  texto: string;
+  status: StatusMensagem;
+  tentativas: number;
+  motivo: string | null;
+  criadoEm: string;
+  enviadaEm: string | null;
+}
+
+export interface ClienteSumido {
+  clienteId: number;
+  cliente: string;
+  telefone: string;
+  ultimaVisita: string;
+  dias: number;
+  aceitaWhatsapp: boolean;
+  avisado: boolean;
+  mensagem: string;
+}
+
+export type OrigemVenda = 'BALCAO' | 'ENTREGA' | 'RETIRADA';
+
+export interface DiaDeVenda {
+  dia: string;
+  total: number;
+}
+
+export interface Painel {
+  de: string;
+  ate: string;
+  vendas: number;
+  faturamento: number;
+  ticketMedio: number;
+  taxas: number;
+  liquido: number;
+  faturamentoAnterior: number;
+  porDia: DiaDeVenda[];
+  porOrigem: { origem: OrigemVenda; quantidade: number; total: number }[];
+  produtos: {
+    produtoId: number; nome: string; tipoVenda: TipoVenda; quantidade: number; total: number; custo: number | null; margem: number | null;
+  }[];
+  margemProdutos: { vendido: number; custo: number; margem: number; semCusto: number };
+  exames: MargemExames;
+  agora: {
+    caixaAberto: boolean; dinheiroEsperado: number | null; entregasEmAndamento: number; retiradasHoje: number;
+    reposicao: EstoqueItem[]; vacinasVencendo: number; clientesSumidos: number; mensagensComFalha: number;
+  };
+}
+
+export interface AreaEntrega {
+  cepPrefixo: string;
+  regiao: string;
+}

@@ -11,6 +11,7 @@ import { rotearCatalogo, semearEstoque, type EstoqueDb } from './catalogo';
 import { CONTAS_DEMO, LOJA, RACAS, SENHA_DEMO } from './dados';
 import { limparImagensMock } from './imagens';
 import { rotearPedidos, semearPedidos, type PedidosDb } from './pedidos';
+import { rotearRetencao, semearMovimento, semearRetencao, type RetencaoDb } from './retencao';
 
 interface UsuarioDb { id: number; nome: string; email: string; senhaHash: string; perfil: Perfil; crmv: string | null; ativo: boolean }
 interface ClienteDb {
@@ -21,13 +22,13 @@ interface PetDb {
   id: number; clienteId: number; nome: string; especie: Especie; racaId: number; sexo: Sexo;
   dataNascimento: string; castrado: boolean; ativo: boolean;
 }
-interface Banco extends EstoqueDb, BalcaoDb, PedidosDb, ClinicaDb {
+interface Banco extends EstoqueDb, BalcaoDb, PedidosDb, ClinicaDb, RetencaoDb {
   usuarios: UsuarioDb[]; clientes: ClienteDb[]; pets: PetDb[];
   tentativas: Record<string, { falhas: number; bloqueadoAte: number | null }>;
 }
 
-// v5: a Fase 5 trouxe a clínica e o produto controlado. Trocar a chave faz quem tinha a versão anterior começar do zero.
-const CHAVE_BANCO = 'petvet_mock_db_v5';
+// v6: a Fase 6 trouxe a fila de mensagens, as áreas de entrega e o movimento de demonstração. Trocar a chave faz quem tinha a versão anterior começar do zero.
+const CHAVE_BANCO = 'petvet_mock_db_v6';
 const MAX_TENTATIVAS = 5;
 const BLOQUEIO_MS = 15 * 60 * 1000;
 
@@ -56,13 +57,20 @@ async function semear(): Promise<Banco> {
     cep: '05815000', logradouro: 'Rua José Barros Magaldi', numero, complemento,
     bairro: 'Jardim São João', cidade: 'São Paulo', uf: 'SP',
   });
-  return {
+  const antes = new Date(Date.now() - 120 * 86_400_000).toISOString();
+  const db: Banco = {
     usuarios,
     clientes: [
       { id: 1, usuarioId: 1, nome: 'Ana Souza', cpf: '12345678909', telefone: '11900000001', email: 'ana@petvetfarma.dev',
         endereco: endereco('120'), consentimentoWhatsapp: true, consentimentoEm: new Date().toISOString() },
       { id: 2, usuarioId: null, nome: 'Carlos Lima', cpf: '52998224725', telefone: '11900000002', email: null,
         endereco: endereco('300', 'casa 2'), consentimentoWhatsapp: false, consentimentoEm: null },
+      { id: 3, usuarioId: null, nome: 'Marina Costa', cpf: '70000000159', telefone: '11900000003', email: null,
+        endereco: endereco('41'), consentimentoWhatsapp: true, consentimentoEm: antes },
+      { id: 4, usuarioId: null, nome: 'Rafael Dias', cpf: '70000000230', telefone: '11900000004', email: null,
+        endereco: endereco('77'), consentimentoWhatsapp: true, consentimentoEm: antes },
+      { id: 5, usuarioId: null, nome: 'João Pedro Alves', cpf: '70000000310', telefone: '11900000005', email: null,
+        endereco: endereco('215'), consentimentoWhatsapp: false, consentimentoEm: null },
     ],
     pets: [
       { id: 1, clienteId: 1, nome: 'Thor', especie: 'CAO', racaId: 13, sexo: 'MACHO', dataNascimento: '2021-03-10', castrado: true, ativo: true },
@@ -74,7 +82,10 @@ async function semear(): Promise<Banco> {
     ...semearBalcao(),
     ...semearPedidos(),
     ...semearClinica(),
+    ...semearRetencao(),
   };
+  semearMovimento(db);
+  return db;
 }
 
 let banco: Banco | null = null;
@@ -504,6 +515,24 @@ async function rotear(db: Banco, metodo: string, caminho: string, busca: URLSear
     salvar,
   });
   if (clinica) return clinica;
+
+  const retencao = await rotearRetencao(db, metodo, caminho, busca, corpo as Record<string, unknown>, {
+    erro: (status, mensagem) => new ErroHttp(status, mensagem),
+    json,
+    validar,
+    exigirLogin: () => exigirLogin(quem),
+    exigirPerfil: (...perfis) => exigirPerfil(quem, ...perfis),
+    quem,
+    nomeUsuario: (id) => db.usuarios.find((u) => u.id === id)?.nome ?? '',
+    nomeCliente: (id) => db.clientes.find((c) => c.id === id)?.nome ?? null,
+    consultar: async <T,>(url: string) => {
+      const [rota, consulta = ''] = url.split('?');
+      const r = await rotear(db, 'GET', rota, new URLSearchParams(consulta), {}, cab, null);
+      return r.status === 204 ? null : ((await r.json()) as T);
+    },
+    salvar,
+  });
+  if (retencao) return retencao;
 
   // Igual à API: rota que não existe exige login antes de dizer que não existe.
   if (!quem) throw new ErroHttp(401, 'autenticação necessária');

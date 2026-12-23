@@ -85,7 +85,8 @@ describe('servidor mock: regras da Fase 3 iguais às da API', () => {
     const estoque = await (await responderMock('/estoque/produtos/5', get(bruno))).json();
     expect(Object.fromEntries(estoque.lotes.map((l: { codigo: string; quantidade: number }) => [l.codigo, l.quantidade])))
       .toEqual({ AP2405: 9 });
-    expect(estoque.movimentacoes.filter((m: { tipo: string }) => m.tipo === 'VENDA')).toHaveLength(2);
+    const motivo = `venda #${(await ok.json()).id}`;
+    expect(estoque.movimentacoes.filter((m: { motivo: string }) => m.motivo === motivo)).toHaveLength(2);
   });
 
   it('desconto acima de 10% só com o dono, e só o dono vê a taxa', async () => {

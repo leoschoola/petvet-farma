@@ -117,6 +117,7 @@ class PedidoIntegracaoTest extends IntegracaoBase {
 
     @Test
     void entregaDentroDos3KmPagaTudoEAvancaAteEntregueComAvisos() throws Exception {
+        jdbc.update("update cliente set consentimento_whatsapp = true where id = ?", cliente.getId());
         long p = produto("20.00", false, 10);
         String json = postar(bearer(cliente), "/pedidos", entrega(p, 2, ""))
                 .andExpect(status().isCreated())
@@ -142,6 +143,10 @@ class PedidoIntegracaoTest extends IntegracaoBase {
 
         ler(bearer(cliente), "/pedidos/" + pedido).andExpect(jsonPath("$.eventos", hasSize(4)));
         ler(bearer(cliente), "/notificacoes").andExpect(jsonPath("$.naoLidas").value(4));
+        assertThat(jdbc.queryForList("select chave from mensagem where cliente_id = ? order by id", String.class, cliente.getId()))
+                .as("cada aviso também entra na fila do WhatsApp")
+                .containsExactly("pedido:" + pedido + ":RECEBIDO", "pedido:" + pedido + ":SEPARANDO",
+                        "pedido:" + pedido + ":SAIU_PARA_ENTREGA", "pedido:" + pedido + ":ENTREGUE");
         mockMvc.perform(post("/notificacoes/lidas").header("Authorization", bearer(cliente))).andExpect(status().isNoContent());
         ler(bearer(cliente), "/notificacoes").andExpect(jsonPath("$.naoLidas").value(0));
         ler(bearer(cliente), "/pedidos/comprar-de-novo").andExpect(jsonPath("$[0].produto.id").value(p))

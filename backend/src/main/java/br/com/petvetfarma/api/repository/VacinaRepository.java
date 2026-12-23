@@ -16,12 +16,15 @@ public interface VacinaRepository extends JpaRepository<VacinaAplicada, Long> {
 
     /**
      * Próximas doses até uma data: só a dose MAIS RECENTE de cada vacina de cada pet conta
-     * ou do mesmo grupo, como V8 e V10 (se já tomou o reforço, a dose antiga não aparece). Anuladas não contam. O "not exists" é uma subconsulta correlacionada.
+     * ou do mesmo grupo, como V8 e V10 (se já tomou o reforço, a dose antiga não aparece). Anuladas não contam.
+     * Pet com eutanásia registrada também não: ninguém deve receber lembrete de um pet que morreu.
+     O "not exists" é uma subconsulta correlacionada.
      */
     @EntityGraph(attributePaths = {"pet", "pet.cliente"})
     @Query("""
             select v from VacinaAplicada v
             where v.proximaDose is not null and v.proximaDose <= :ate and v.pet.ativo = true
+              and not exists (select 1 from Atendimento e where e.pet = v.pet and e.tipo = TipoAtendimento.EUTANASIA)
               and not exists (select 1 from VacinaAnulacao a where a.vacinaId = v.id)
               and not exists (select 1 from VacinaAplicada w where w.pet = v.pet and w.grupo = v.grupo
                               and not exists (select 1 from VacinaAnulacao b where b.vacinaId = w.id)

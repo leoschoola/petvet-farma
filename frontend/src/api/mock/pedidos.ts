@@ -7,9 +7,10 @@ import { calcularVenda, ErroCalculo, paraReais, totalDoItemCentavos } from '../.
 import type { Endereco, FormaPagamento, MetodoPagamentoOnline, StatusPedido, TipoPedido } from '../tipos';
 import {
   caixaDoDia, centavos, duasCasas, ehNumero, FORMAS, lotesVendaveis, OPERA, somar,
-  type BalcaoDb, type FerramentasBalcao,
+  type FerramentasBalcao,
 } from './balcao';
-import { hojeIso, proximoId, type EstoqueDb, type MovimentacaoDb } from './catalogo';
+import { hojeIso, proximoId, type MovimentacaoDb } from './catalogo';
+import { avisarPorWhatsapp } from './retencao';
 
 interface ItemPedidoDb { produtoId: number; quantidade: number; precoUnitario: number; total: number }
 export interface PedidoDb {
@@ -25,17 +26,13 @@ interface CreditoDb { id: number; clienteId: number; valor: number; motivo: stri
 interface NotificacaoDb { id: number; usuarioId: number; texto: string; pedidoId: number | null; lida: boolean; criadoEm: string }
 export interface PedidosDb { pedidos: PedidoDb[]; creditos: CreditoDb[]; notificacoes: NotificacaoDb[] }
 
-interface ClienteDoPedido { id: number; usuarioId: number | null; nome: string; endereco: Endereco }
-type Db = EstoqueDb & BalcaoDb & PedidosDb & { clientes: ClienteDoPedido[] };
+interface ClienteDoPedido {
+  id: number; usuarioId: number | null; nome: string; telefone: string; consentimentoWhatsapp: boolean; endereco: Endereco;
+}
+type Db = Omit<Parameters<typeof avisarPorWhatsapp>[0], 'clientes'> & { clientes: ClienteDoPedido[] };
 
 export const semearPedidos = (): PedidosDb => ({ pedidos: [], creditos: [], notificacoes: [] });
 
-/** Mesmos prefixos de CEP da migração V5 (~3 km da loja). */
-const AREA: Record<string, string> = {
-  '05810': 'Jardim São Luís', '05811': 'Jardim São Luís', '05812': 'Jardim São Luís', '05813': 'Jardim Ângela (divisa)',
-  '05814': 'Jardim São João', '05815': 'Jardim São João', '05816': 'Jardim São João', '05817': 'Parque Santo Antônio',
-  '05818': 'Parque Santo Antônio', '05819': 'Jardim Monte Azul',
-};
 const FRETE = paraReais(FRETE_CENTAVOS);
 const DESCRICAO: Record<StatusPedido, string> = {
   RECEBIDO: 'pedido recebido', SEPARANDO: 'separando os produtos', SAIU_PARA_ENTREGA: 'saiu para entrega',
@@ -67,7 +64,8 @@ function saldoCredito(db: Db, clienteId: number): number {
 }
 
 function avisar(db: Db, usuarioId: number | null, texto: string, pedidoId: number) {
-  if (usuarioId === null) return;
+  avisarPorWhatsapp(db, pedidoId, texto);
+  if (usuarioId === null) return; // sem login não há onde ver o aviso do app
   db.notificacoes.push({ id: proximoId(db.notificacoes), usuarioId, texto, pedidoId, lida: false, criadoEm: new Date().toISOString() });
 }
 
@@ -165,7 +163,7 @@ export async function rotearPedidos(db: Db, metodo: string, caminho: string, bus
   if ((m = caminho.match(/^\/entrega\/cep\/([^/]+)$/)) && metodo === 'GET') {
     const digitos = decodeURIComponent(m[1]).replace(/\D/g, '');
     if (digitos.length !== 8) throw f.erro(422, 'CEP precisa ter 8 dígitos');
-    const regiao = AREA[digitos.slice(0, 5)] ?? null;
+    const regiao = db.areas[digitos.slice(0, 5)] ?? null;
     return f.json(200, { cep: formatarCep(digitos), atende: regiao !== null, regiao, frete: regiao ? FRETE : null });
   }
 
@@ -223,7 +221,7 @@ export async function rotearPedidos(db: Db, metodo: string, caminho: string, bus
     let endereco: string | null = null;
     if (tipo === 'ENTREGA') {
       const e = cliente.endereco;
-      if (!AREA[e.cep.slice(0, 5)]) {
+      if (!db.areas[e.cep.slice(0, 5)]) {
         throw f.erro(422, `entregamos só até 3 km da loja: o CEP ${formatarCep(e.cep)} fica fora da área. Escolha retirar na loja`);
       }
       endereco = `${e.logradouro}, ${e.numero}${e.complemento ? ` - ${e.complemento}` : ''} - ${e.bairro}, ${e.cidade}/${e.uf} - CEP ${formatarCep(e.cep)}`;
