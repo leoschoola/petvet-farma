@@ -129,7 +129,7 @@ public class ClinicaService {
 
     @Transactional
     public FichaClinicaDTO atualizarFicha(Long petId, FichaClinicaRequestDTO dto) {
-        buscarPet(petId);
+        buscarPetAtivo(petId);
         FichaClinica ficha = fichaRepository.findById(petId).orElseGet(() -> new FichaClinica(petId));
         if (!Objects.equals(ficha.getVersao(), dto.versao())) {
             throw new ConflitoException("os alertas mudaram em outra tela: recarregue para não perder nada");

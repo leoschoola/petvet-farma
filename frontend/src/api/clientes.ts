@@ -17,6 +17,11 @@ export function atualizarCliente(id: number, pedido: ClientePedido): Promise<Cli
   return requisicao(`/clientes/${id}`, { method: 'PUT', body: JSON.stringify(pedido) });
 }
 
+/** LGPD: remove os dados pessoais, sem volta. A senha é a de quem está pedindo (o cliente ou o dono). */
+export function excluirCadastro(id: number, senha: string): Promise<void> {
+  return requisicao(`/clientes/${id}/anonimizacao`, { method: 'POST', body: JSON.stringify({ senha }) });
+}
+
 export function listarPets(clienteId: number): Promise<Pet[]> {
   return requisicao(`/clientes/${clienteId}/pets`);
 }

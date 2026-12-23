@@ -51,7 +51,7 @@ interface PetBase {
   castrado: boolean; ativo: boolean;
 }
 type Db = EstoqueDb & ClinicaDb & {
-  pets: PetBase[]; clientes: { id: number; nome: string; cpf: string; telefone: string }[]; vendas: VendaDb[];
+  pets: PetBase[]; clientes: { id: number; nome: string; cpf: string; telefone: string; anonimizadoEm?: string }[]; vendas: VendaDb[];
 };
 export interface FerramentasClinica extends Ferramentas {
   nomeCliente: (id: number) => string | null;
@@ -163,7 +163,7 @@ export async function rotearClinica(db: Db, metodo: string, caminho: string, bus
   const petDto = (p: PetBase) => {
     const tutor = db.clientes.find((c) => c.id === p.clienteId);
     return { id: p.id, nome: p.nome, especie: p.especie, raca: RACAS.find((r) => r.id === p.racaId)?.nome ?? '', sexo: p.sexo,
-      dataNascimento: p.dataNascimento, castrado: p.castrado, tutorId: p.clienteId, tutor: tutor?.nome ?? '', tutorTelefone: tutor?.telefone ?? '' };
+      dataNascimento: p.dataNascimento, castrado: p.castrado, tutorId: p.clienteId, tutor: tutor?.nome ?? '', tutorTelefone: tutor?.telefone || null, ativo: p.ativo };
   };
   const combina = (p: PetBase, termo: string) => {
     const t = termo.toLowerCase();
@@ -250,7 +250,8 @@ export async function rotearClinica(db: Db, metodo: string, caminho: string, bus
   if (metodo === 'GET' && caminho === '/clinica/pets') {
     f.exigirPerfil(VET);
     const termo = (busca.get('busca') ?? '').trim();
-    return f.json(200, db.pets.filter((p) => p.ativo && combina(p, termo))
+    return f.json(200, db.pets
+      .filter((p) => (p.ativo || db.clientes.some((c) => c.id === p.clienteId && c.anonimizadoEm)) && combina(p, termo))
       .sort((a, b) => a.nome.localeCompare(b.nome)).slice(0, 30).map(petDto));
   }
   if (rota('GET', /^\/pets\/(\d+)\/ficha$/)) {
@@ -264,7 +265,7 @@ export async function rotearClinica(db: Db, metodo: string, caminho: string, bus
     f.exigirLogin();
     f.validar(['alergias', 'problemasAtivos', 'usoContinuo', 'pendencias'].map((c) => tamanho(c, corpo[c], 500)));
     const quem = f.exigirPerfil(VET);
-    const pet = buscarPet(id());
+    const pet = buscarPetAtivo(id());
     const atual = db.fichas.find((x) => x.petId === pet.id);
     if ((atual?.versao ?? null) !== numero(corpo.versao)) {
       throw f.erro(409, 'os alertas mudaram em outra tela: recarregue para não perder nada');
@@ -626,6 +627,7 @@ export async function rotearClinica(db: Db, metodo: string, caminho: string, bus
     f.exigirPerfil('DONO', 'FUNCIONARIO');
     const clienteId = id();
     f.posseCliente(clienteId);
+    if (db.clientes.some((c) => c.id === clienteId && c.anonimizadoEm)) throw f.erro(404, 'cliente não encontrado');
     return f.json(200, db.atendimentos
       .filter((a) => a.status === 'ASSINADO' && petDe(a.petId).clienteId === clienteId && (a.assinadoEm as string) >= haDias(DIAS_RECEITA))
       .sort((a, b) => (b.assinadoEm as string).localeCompare(a.assinadoEm as string))

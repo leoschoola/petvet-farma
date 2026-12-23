@@ -3,8 +3,10 @@ package br.com.petvetfarma.api.service;
 import br.com.petvetfarma.api.dto.CadastroClienteRequestDTO;
 import br.com.petvetfarma.api.dto.EnderecoDTO;
 import br.com.petvetfarma.api.dto.LoginRequestDTO;
+import br.com.petvetfarma.api.dto.TrocarSenhaRequestDTO;
 import br.com.petvetfarma.api.exception.ConflitoException;
 import br.com.petvetfarma.api.exception.CredenciaisInvalidasException;
+import br.com.petvetfarma.api.exception.RegraNegocioException;
 import br.com.petvetfarma.api.mapper.ClienteMapper;
 import br.com.petvetfarma.api.mapper.UsuarioMapper;
 import br.com.petvetfarma.api.model.Perfil;
@@ -39,6 +41,7 @@ class AuthServiceTest {
     @Mock private JwtService jwtService;
     @Mock private LoginTentativasService loginTentativas;
     @Mock private UsuarioLogadoService usuarioLogadoService;
+    @Mock private ConferenciaDeSenhaService conferenciaDeSenha;
 
     // Custo 4 (o mínimo) só para o teste rodar rápido. Em produção o padrão é 10.
     private final PasswordEncoder encoder = new BCryptPasswordEncoder(4);
@@ -47,7 +50,7 @@ class AuthServiceTest {
     @BeforeEach
     void criar() {
         service = new AuthService(usuarioRepository, clienteRepository, encoder, jwtService, loginTentativas,
-                usuarioLogadoService, new UsuarioMapper(), new ClienteMapper());
+                usuarioLogadoService, conferenciaDeSenha, new UsuarioMapper(), new ClienteMapper());
     }
 
     private Usuario usuario(boolean ativo) {
@@ -105,6 +108,29 @@ class AuthServiceTest {
         assertThatThrownBy(() -> service.login(new LoginRequestDTO("bruno@x.com", "senha-certa"), "1.1.1.1"))
                 .isInstanceOf(CredenciaisInvalidasException.class);
         verify(jwtService, never()).gerarToken(any());
+    }
+
+    @Test
+    void trocarSenhaGravaHashNovoESobeAVersaoDaCredencial() {
+        Usuario u = usuario(true);
+        when(conferenciaDeSenha.conferir("senha-certa", "1.1.1.1")).thenReturn(u);
+        when(jwtService.gerarToken(u)).thenReturn("token-novo");
+
+        var resposta = service.trocarSenha(new TrocarSenhaRequestDTO("senha-certa", "senha-nova-1"), "1.1.1.1");
+
+        assertThat(resposta.token()).isEqualTo("token-novo");
+        assertThat(encoder.matches("senha-nova-1", u.getSenhaHash())).isTrue();
+        assertThat(u.getCredencialVersao()).isEqualTo(1);
+    }
+
+    @Test
+    void novaSenhaIgualAAtualEhRecusada() {
+        Usuario u = usuario(true);
+        when(conferenciaDeSenha.conferir("senha-certa", "1.1.1.1")).thenReturn(u);
+
+        assertThatThrownBy(() -> service.trocarSenha(new TrocarSenhaRequestDTO("senha-certa", "senha-certa"), "1.1.1.1"))
+                .isInstanceOf(RegraNegocioException.class).hasMessage("a nova senha precisa ser diferente da atual");
+        assertThat(u.getCredencialVersao()).isZero();
     }
 
     private CadastroClienteRequestDTO cadastro() {

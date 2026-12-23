@@ -77,6 +77,7 @@ export default function Cadastro() {
           <input type="checkbox" checked={consentimento} onChange={(e) => setConsentimento(e.target.checked)} />
           Aceito receber lembretes de vacina e avisos da loja pelo WhatsApp. Posso cancelar quando quiser.
         </label>
+        <p className="campo__dica">Veja o que guardamos e como apagar em <Link to="/privacidade">Privacidade</Link>.</p>
         {erro && <p role="alert" className="alerta">{erro}</p>}
         <button type="submit" className="botao" disabled={enviando}>{enviando ? 'Criando conta…' : 'Criar conta'}</button>
         <p>Já tem conta? <Link to="/entrar">Entrar</Link></p>

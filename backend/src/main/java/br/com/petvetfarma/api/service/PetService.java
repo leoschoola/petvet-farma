@@ -40,7 +40,7 @@ public class PetService {
 
     @Transactional(readOnly = true)
     public List<PetResponseDTO> listarDoCliente(Long clienteId) {
-        Cliente cliente = clienteService.buscarComPermissao(clienteId);
+        Cliente cliente = clienteService.buscarAtivoComPermissao(clienteId);
         return petRepository.findByClienteIdAndAtivoTrueOrderByNomeAsc(cliente.getId()).stream()
                 .map(petMapper::paraResponse)
                 .toList();
@@ -48,7 +48,7 @@ public class PetService {
 
     @Transactional
     public PetResponseDTO cadastrar(Long clienteId, PetRequestDTO dto) {
-        Cliente cliente = clienteService.buscarComPermissao(clienteId);
+        Cliente cliente = clienteService.buscarAtivoComPermissao(clienteId);
         Raca raca = buscarRaca(dto.racaId());
         validarNascimento(dto.dataNascimento());
         Pet pet = new Pet(cliente, dto.nome().trim(), raca, dto.sexo(), dto.dataNascimento(), Boolean.TRUE.equals(dto.castrado()));

@@ -49,7 +49,7 @@ public class ClienteService {
                     : clienteRepository.findTop20ByCpfStartingWithOrderByNomeAsc(digitos);
         } else {
             encontrados = texto.length() < 2 ? List.of()
-                    : clienteRepository.findTop20ByNomeContainingIgnoreCaseOrderByNomeAsc(texto);
+                    : clienteRepository.findTop20ByAnonimizadoEmIsNullAndNomeContainingIgnoreCaseOrderByNomeAsc(texto);
         }
         return encontrados.stream().map(clienteMapper::paraResumo).toList();
     }
@@ -68,12 +68,12 @@ public class ClienteService {
 
     @Transactional(readOnly = true)
     public ClienteResponseDTO buscarPorId(Long id) {
-        return clienteMapper.paraResponse(buscarComPermissao(id));
+        return clienteMapper.paraResponse(buscarAtivoComPermissao(id));
     }
 
     @Transactional
     public ClienteResponseDTO atualizar(Long id, AtualizarClienteRequestDTO dto) {
-        Cliente cliente = buscarComPermissao(id);
+        Cliente cliente = buscarAtivoComPermissao(id);
         cliente.atualizarContato(dto.nome().trim(), Documentos.apenasDigitos(dto.telefone()),
                 vazioParaNulo(dto.email()), clienteMapper.paraEndereco(dto.endereco()));
         cliente.definirConsentimentoWhatsapp(Boolean.TRUE.equals(dto.consentimentoWhatsapp()));
@@ -92,6 +92,16 @@ public class ClienteService {
         if (logado.perfil() == Perfil.CLIENTE
                 && (cliente.getUsuario() == null || !cliente.getUsuario().getId().equals(logado.id()))) {
             throw new AcessoNegadoException("você só pode acessar os seus próprios dados");
+        }
+        return cliente;
+    }
+
+    /** Para mexer no cadastro ou vender: quem foi anonimizado não existe mais. O prontuário usa o método de cima. */
+    @Transactional(readOnly = true)
+    public Cliente buscarAtivoComPermissao(Long clienteId) {
+        Cliente cliente = buscarComPermissao(clienteId);
+        if (cliente.isAnonimizado()) {
+            throw new RecursoNaoEncontradoException("cliente não encontrado");
         }
         return cliente;
     }

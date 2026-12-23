@@ -43,6 +43,10 @@ public class Usuario {
     @Column(nullable = false)
     private boolean ativo = true;
 
+    /** Vai dentro do token. Mudou, os tokens emitidos antes deixam de valer. */
+    @Column(name = "credencial_versao", nullable = false)
+    private int credencialVersao;
+
     @Column(name = "criado_em", nullable = false)
     private LocalDateTime criadoEm;
 
@@ -65,9 +69,29 @@ public class Usuario {
     public Perfil getPerfil() { return perfil; }
     public String getCrmv() { return crmv; }
     public boolean isAtivo() { return ativo; }
+    public int getCredencialVersao() { return credencialVersao; }
     public LocalDateTime getCriadoEm() { return criadoEm; }
 
-    public void setAtivo(boolean ativo) { this.ativo = ativo; }
+    /** Desativar também invalida os tokens: reativar a conta depois não ressuscita uma sessão antiga. */
+    public void setAtivo(boolean ativo) {
+        if (this.ativo && !ativo) {
+            this.credencialVersao++;
+        }
+        this.ativo = ativo;
+    }
+
+    public void trocarSenha(String novoHash) {
+        this.senhaHash = novoHash;
+        this.credencialVersao++;
+    }
+
+    /** O email fica com um domínio que não existe (.invalid é reservado para isso), e nenhum hash combina com "!". */
+    public void anonimizar() {
+        this.nome = Cliente.NOME_REMOVIDO;
+        this.email = "removido-" + id + "@anonimizado.invalid";
+        trocarSenha("!");
+        setAtivo(false);
+    }
 
     /** Só para testes unitários, onde não há banco para gerar o id. */
     public void definirIdParaTeste(Long id) { this.id = id; }

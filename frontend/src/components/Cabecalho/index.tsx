@@ -20,11 +20,13 @@ const MENU: Record<Perfil, { para: string; texto: string }[]> = {
     { para: '/caixa', texto: 'Caixa' },
     { para: '/clientes', texto: 'Clientes' },
     { para: '/estoque', texto: 'Estoque' },
+    { para: '/minha-conta', texto: 'Minha conta' },
   ],
   VETERINARIO: [
     { para: '/clinica', texto: 'Clínica' },
     { para: '/clientes', texto: 'Clientes' },
     { para: '/estoque', texto: 'Estoque' },
+    { para: '/minha-conta', texto: 'Minha conta' },
   ],
   DONO: [
     { para: '/painel', texto: 'Painel' },
@@ -36,6 +38,7 @@ const MENU: Record<Perfil, { para: string; texto: string }[]> = {
     { para: '/retencao', texto: 'Retenção' },
     { para: '/exames', texto: 'Exames' },
     { para: '/equipe', texto: 'Equipe' },
+    { para: '/minha-conta', texto: 'Minha conta' },
   ],
 };
 

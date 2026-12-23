@@ -35,7 +35,7 @@ public class ClinicaMapper {
     public PetClinicaDTO paraPet(Pet p) {
         return new PetClinicaDTO(p.getId(), p.getNome(), p.getEspecie(), p.getRaca().getNome(), p.getSexo(),
                 p.getDataNascimento(), p.isCastrado(), p.getCliente().getId(), p.getCliente().getNome(),
-                p.getCliente().getTelefone());
+                p.getCliente().getTelefone(), p.isAtivo());
     }
 
     public FichaClinicaDTO paraFicha(FichaClinica f) {

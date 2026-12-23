@@ -17,7 +17,7 @@ export interface MensagemDb {
 }
 export interface RetencaoDb { mensagens: MensagemDb[]; areas: Record<string, string> }
 
-interface ClienteBase { id: number; nome: string; telefone: string; consentimentoWhatsapp: boolean }
+interface ClienteBase { id: number; nome: string; telefone: string; consentimentoWhatsapp: boolean; anonimizadoEm?: string }
 interface PetBase { id: number; clienteId: number; nome: string; especie: Especie; ativo: boolean }
 type Db = EstoqueDb & BalcaoDb & PedidosDb & ClinicaDb & RetencaoDb & { clientes: ClienteBase[]; pets: PetBase[] };
 
@@ -158,7 +158,7 @@ function ausencias(db: Db): Ausencia[] {
   return db.clientes.flatMap((cliente) => {
     const ultima = visitas.get(cliente.id);
     const pets = db.pets.filter((p) => p.clienteId === cliente.id);
-    if (!ultima || (pets.length > 0 && !pets.some(vivo))) return [];
+    if (!ultima || cliente.anonimizadoEm || (pets.length > 0 && !pets.some(vivo))) return [];
     const dias = diasEntre(ultima, hojeIso());
     const corte = [...CORTES].reverse().find((c) => c <= dias) ?? 30;
     return [{ cliente, ultima, dias, corte, chave: `sumido:${cliente.id}:${ultima}:${corte}` }];

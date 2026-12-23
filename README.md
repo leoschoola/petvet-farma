@@ -58,9 +58,9 @@ No profile `dev` (docker compose ou `./mvnw spring-boot:run`) e no modo mock, to
 
 | Email | Perfil | Começa em |
 |---|---|---|
-| dono@petvetfarma.dev | Dono | Equipe |
-| bruno@petvetfarma.dev | Funcionário | Clientes (balcão) |
-| paula@petvetfarma.dev | Veterinária | Clientes |
+| dono@petvetfarma.dev | Dono | Painel |
+| bruno@petvetfarma.dev | Funcionário | Balcão |
+| paula@petvetfarma.dev | Veterinária | Clínica |
 | ana@petvetfarma.dev | Cliente | Meus pets |
 
 Em produção não há contas demo: o primeiro dono vem de `DONO_EMAIL` e `DONO_SENHA`, e `JWT_SECRET` é obrigatório (veja `backend/.env.example`).
@@ -71,7 +71,29 @@ Em produção não há contas demo: o primeiro dono vem de `DONO_EMAIL` e `DONO_
 cd backend && ./mvnw test                 # unitários + integração com PostgreSQL real (Testcontainers)
 cd frontend && npm test                   # Vitest
 cd frontend && npx playwright test        # E2E no modo mock, desktop e celular
+cd frontend && E2E_API=1 npx playwright test --project=api   # E2E contra a API real em :8080
 ```
+
+No CI, o E2E do modo mock roda sobre o build de produção com os cabeçalhos do `vercel.json`, para a CSP não quebrar
+uma tela só depois de publicada.
+
+## Segurança e privacidade
+
+- **Fechado por padrão:** rota nova exige login; as públicas são liberadas uma a uma. O perfil é conferido no controller e a
+  posse ("esse pet é seu?") no service.
+- **Senha e sessão:** BCrypt, bloqueio por tentativas, JWT de 2 horas. Trocar a senha ou desativar a conta invalida os tokens na hora.
+- **LGPD:** consentimento para WhatsApp com data; exclusão apaga os dados pessoais de todas as tabelas e mantém o prontuário,
+  que a norma do CFMV manda guardar por 5 anos ([decisão 0009](docs/decisoes/0009-privacidade-e-seguranca.md)).
+- **Registros que não mudam:** estoque, crédito e prontuário assinado são imutáveis também no banco (triggers).
+- **Segredos só por variável de ambiente;** logs sem CPF, telefone, endereço ou dado clínico; nenhum número de cartão passa pela API.
+
+## Publicar a demo (Vercel)
+
+A demo é só o front em modo mock: não precisa de servidor nem de variável de ambiente.
+
+1. [Importe o repositório na Vercel](https://vercel.com/new/import?s=https://github.com/leoschoola/petvet-farma).
+2. Em **Root Directory**, escolha `frontend`. O resto (Vite, `npm run build`, `dist`) é detectado sozinho.
+3. **Deploy.** Cada push na branch padrão publica de novo.
 
 ## Roteiro
 
@@ -84,8 +106,15 @@ cd frontend && npx playwright test        # E2E no modo mock, desktop e celular
 | 4 | Loja online (carrinho, comprar de novo), reserva com sinal de 20% e trava pessimista, crédito da loja, entrega em 3 km com status e avisos | ✅ |
 | 5 | Clínica: prontuário SOAP com assinatura e adendos, vacinas com próxima dose, receita no balcão (controlado só com ela), termos e PDFs, exames terceirizados com margem | ✅ |
 | 6 | Retenção: rotinas automáticas (vacina em 7 dias, clientes sumidos 30/60/90), fila de WhatsApp (outbox, envio simulado) e painel do dono com vendas, margem e reposição | ✅ |
-| 7 | Acabamento, segurança e deploy da demo | |
+| 7 | Acabamento e segurança: exclusão de cadastro (LGPD) preservando o prontuário, troca de senha que derruba tokens antigos, página de privacidade e demo pronta para a Vercel | ✅ |
 
 ## Fora do escopo (próximos passos)
 
-Nota fiscal (NF-e/NFC-e), WhatsApp Cloud API real, gateway de pagamento real (Pix), assinatura com certificado ICP-Brasil.
+| O que falta | Onde entra |
+|---|---|
+| WhatsApp Cloud API | Outra implementação de `MensageiroWhatsApp`; exige modelos de mensagem aprovados pela Meta |
+| Gateway de pagamento real (Pix) | Outra implementação de `GatewayPagamento`, mais um webhook de confirmação |
+| Nota fiscal (NF-e/NFC-e) | Módulo novo, a partir da venda e do pedido |
+| Assinatura do prontuário com certificado ICP-Brasil | No lugar do login + CRMV |
+| Recuperar senha por email | Precisa de um serviço de envio de email |
+| API publicada | Imagem Docker pronta (`backend/Dockerfile`); faltam hospedagem, banco gerenciado com backup e contador de login em Redis se houver mais de uma instância |

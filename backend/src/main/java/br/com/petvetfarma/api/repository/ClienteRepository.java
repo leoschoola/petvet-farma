@@ -23,10 +23,14 @@ public interface ClienteRepository extends JpaRepository<Cliente, Long> {
     @Query("select c from Cliente c where c.usuario.id = :usuarioId")
     Optional<Cliente> travarPorUsuario(@Param("usuarioId") Long usuarioId);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select c from Cliente c where c.id = :id")
+    Optional<Cliente> travar(@Param("id") Long id);
+
     // Busca do balcão. O Spring Data lê o nome do método e monta o SQL:
     // findTop20 → LIMIT 20; CpfStartingWith → cpf LIKE '123%'; OrderByNomeAsc → ORDER BY nome.
     List<Cliente> findTop20ByCpfStartingWithOrderByNomeAsc(String cpfPrefixo);
 
     // NomeContainingIgnoreCase → LOWER(nome) LIKE LOWER('%ana%')
-    List<Cliente> findTop20ByNomeContainingIgnoreCaseOrderByNomeAsc(String trecho);
+    List<Cliente> findTop20ByAnonimizadoEmIsNullAndNomeContainingIgnoreCaseOrderByNomeAsc(String trecho);
 }

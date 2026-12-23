@@ -9,3 +9,10 @@
 .rodape p {
   margin: 0 0 4px;
 }
+
+.rodape a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-right: 20px;
+}

@@ -10,6 +10,7 @@ function simularUsuario(usuario: Partial<Usuario> | null) {
     carregando: false,
     entrar: vi.fn(),
     cadastrar: vi.fn(),
+    trocarSenha: vi.fn(),
     sair: vi.fn(),
     saiuPorVontade: false,
   });

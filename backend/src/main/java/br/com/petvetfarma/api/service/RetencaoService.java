@@ -86,7 +86,7 @@ public class RetencaoService {
     /** O dono escolheu escrever para um cliente. Vale a mesma chave do job: ninguém recebe o convite duas vezes. */
     @Transactional
     public MensagemDTO convidar(Long clienteId) {
-        Cliente cliente = clienteRepository.findById(clienteId)
+        Cliente cliente = clienteRepository.findById(clienteId).filter(c -> !c.isAnonimizado())
                 .orElseThrow(() -> new RecursoNaoEncontradoException("cliente não encontrado"));
         Ausencia ausencia = retencaoRepository.doCliente(clienteId).filter(a -> dias(a) >= CORTES.getFirst())
                 .orElseThrow(() -> new RegraNegocioException("este cliente não está sumido"));

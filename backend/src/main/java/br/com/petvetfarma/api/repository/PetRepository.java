@@ -19,11 +19,14 @@ public interface PetRepository extends JpaRepository<Pet, Long> {
     @EntityGraph(attributePaths = "raca")
     List<Pet> findByClienteIdAndAtivoTrueOrderByNomeAsc(Long clienteId);
 
-    /** Busca da clínica: nome do pet, nome do tutor ou começo do CPF do tutor (sempre por parâmetro). */
+    /**
+     * Busca da clínica: nome do pet, nome do tutor ou começo do CPF do tutor (sempre por parâmetro).
+     * Pets de cadastro anonimizado continuam achados pelo nome: o prontuário precisa ser guardado por 5 anos.
+     */
     @EntityGraph(attributePaths = {"raca", "cliente"})
     @Query("""
             select p from Pet p
-            where p.ativo = true and (lower(p.nome) like lower(concat('%', :busca, '%'))
+            where (p.ativo = true or p.cliente.anonimizadoEm is not null) and (lower(p.nome) like lower(concat('%', :busca, '%'))
                or lower(p.cliente.nome) like lower(concat('%', :busca, '%'))
                or (:cpf <> '' and p.cliente.cpf like concat(:cpf, '%')))
             order by p.nome""")

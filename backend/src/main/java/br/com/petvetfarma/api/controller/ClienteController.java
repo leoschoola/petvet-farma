@@ -3,13 +3,16 @@ package br.com.petvetfarma.api.controller;
 import br.com.petvetfarma.api.dto.AtualizarClienteRequestDTO;
 import br.com.petvetfarma.api.dto.ClienteResponseDTO;
 import br.com.petvetfarma.api.dto.ClienteResumoDTO;
+import br.com.petvetfarma.api.dto.ConfirmarSenhaRequestDTO;
 import br.com.petvetfarma.api.dto.NovoClienteRequestDTO;
 import br.com.petvetfarma.api.dto.PetRequestDTO;
 import br.com.petvetfarma.api.dto.PetResponseDTO;
+import br.com.petvetfarma.api.service.AnonimizacaoService;
 import br.com.petvetfarma.api.service.ClienteService;
 import br.com.petvetfarma.api.service.PetService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -21,6 +24,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -38,10 +42,13 @@ public class ClienteController {
 
     private final ClienteService clienteService;
     private final PetService petService;
+    private final AnonimizacaoService anonimizacaoService;
 
-    public ClienteController(ClienteService clienteService, PetService petService) {
+    public ClienteController(ClienteService clienteService, PetService petService,
+                             AnonimizacaoService anonimizacaoService) {
         this.clienteService = clienteService;
         this.petService = petService;
+        this.anonimizacaoService = anonimizacaoService;
     }
 
     @GetMapping
@@ -70,6 +77,15 @@ public class ClienteController {
     @Operation(summary = "Atualiza contato, endereço e consentimento (equipe, ou o próprio cliente)")
     public ClienteResponseDTO atualizar(@PathVariable Long id, @Valid @RequestBody AtualizarClienteRequestDTO dto) {
         return clienteService.atualizar(id, dto);
+    }
+
+    // POST e não DELETE: a linha não é apagada, e o corpo leva a senha (DELETE com corpo é mal suportado por proxies).
+    @PostMapping("/{id}/anonimizacao")
+    @PreAuthorize("hasAnyRole('DONO','CLIENTE')")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "LGPD: remove os dados pessoais, sem volta (o próprio cliente ou o dono, com a senha de quem pede)")
+    public void anonimizar(@PathVariable Long id, @Valid @RequestBody ConfirmarSenhaRequestDTO dto, HttpServletRequest request) {
+        anonimizacaoService.anonimizar(id, dto.senha(), request.getRemoteAddr());
     }
 
     @GetMapping("/{id}/pets")

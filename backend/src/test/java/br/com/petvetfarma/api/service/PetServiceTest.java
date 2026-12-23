@@ -54,7 +54,7 @@ class PetServiceTest {
 
     @Test
     void especieDoPetVemDaRaca() {
-        when(clienteService.buscarComPermissao(10L)).thenReturn(cliente);
+        when(clienteService.buscarAtivoComPermissao(10L)).thenReturn(cliente);
         when(racaRepository.findById(2L)).thenReturn(Optional.of(siames));
         when(petRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -66,7 +66,7 @@ class PetServiceTest {
 
     @Test
     void nascimentoAntigoDemaisEhRecusado() {
-        when(clienteService.buscarComPermissao(10L)).thenReturn(cliente);
+        when(clienteService.buscarAtivoComPermissao(10L)).thenReturn(cliente);
         when(racaRepository.findById(1L)).thenReturn(Optional.of(labrador));
 
         assertThatThrownBy(() -> service.cadastrar(10L,
@@ -90,7 +90,7 @@ class PetServiceTest {
 
     @Test
     void racaInexistenteEhRecusada() {
-        when(clienteService.buscarComPermissao(10L)).thenReturn(cliente);
+        when(clienteService.buscarAtivoComPermissao(10L)).thenReturn(cliente);
         when(racaRepository.findById(99L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.cadastrar(10L,

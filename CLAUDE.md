@@ -48,5 +48,6 @@ cd frontend && npm run dev                      # aponta para a API local
 cd frontend && npm run dev:mock                 # modo demonstração, sem back-end
 cd frontend && npm run lint && npm test         # ESLint + Vitest
 cd frontend && npx playwright test              # E2E no mock (desktop e celular)
+cd frontend && npm run build && node scripts/servir-build.mjs   # build com os cabeçalhos do vercel.json em :4175
 cd frontend && E2E_API=1 npx playwright test --project=api   # E2E contra a API real em :8080
 ```

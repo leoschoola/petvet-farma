@@ -474,7 +474,10 @@ export interface PetClinica {
   castrado: boolean;
   tutorId: number;
   tutor: string;
-  tutorTelefone: string;
+  /** null quando o tutor pediu a exclusão do cadastro. */
+  tutorTelefone: string | null;
+  /** false: pet arquivado, só para consulta. */
+  ativo: boolean;
 }
 
 export interface FichaClinicaPedido {

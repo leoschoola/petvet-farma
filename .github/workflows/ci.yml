@@ -53,8 +53,14 @@ jobs:
         run: npm run build
       - name: Instala o navegador do Playwright
         run: npx playwright install --with-deps chromium
+      # Sobre o build, com os cabeçalhos do vercel.json: a CSP só existe em produção e pode quebrar uma tela.
       - name: E2E no modo demonstração (desktop e celular)
-        run: npx playwright test --project=demo --project=demo-mobile
+        run: |
+          node scripts/servir-build.mjs 4175 &
+          curl --silent --retry 10 --retry-connrefused --retry-delay 1 http://localhost:4175 > /dev/null
+          npx playwright test --project=demo --project=demo-mobile
+        env:
+          E2E_DEMO_URL: http://localhost:4175
 
   e2e-api:
     name: E2E contra a API real (Spring + PostgreSQL)

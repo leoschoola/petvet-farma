@@ -24,6 +24,8 @@ import java.util.Date;
 @Service
 public class JwtService {
 
+    private static final String VERSAO = "versao";
+
     private final SecretKey chave;
     private final Duration validade;
 
@@ -34,11 +36,16 @@ public class JwtService {
         this.validade = Duration.ofMinutes(validadeMinutos);
     }
 
+    /** O que interessa do token depois de conferido. */
+    public record Credencial(Long usuarioId, int versao) {
+    }
+
     public String gerarToken(Usuario usuario) {
         Date agora = new Date();
         return Jwts.builder()
                 .subject(String.valueOf(usuario.getId()))
                 .claim("perfil", usuario.getPerfil().name())
+                .claim(VERSAO, usuario.getCredencialVersao())
                 .issuedAt(agora)
                 .expiration(new Date(agora.getTime() + validade.toMillis()))
                 .signWith(chave)
@@ -46,12 +53,16 @@ public class JwtService {
     }
 
     /**
-     * Confere assinatura e validade e devolve o id do usuário.
+     * Confere assinatura e validade e devolve de quem é o token e a versão da credencial.
      *
      * @throws JwtException se o token foi adulterado, está expirado ou mal formado
      */
-    public Long extrairUsuarioId(String token) {
+    public Credencial ler(String token) {
         Claims claims = Jwts.parser().verifyWith(chave).build().parseSignedClaims(token).getPayload();
-        return Long.valueOf(claims.getSubject());
+        Integer versao = claims.get(VERSAO, Integer.class);
+        if (versao == null) {
+            throw new JwtException("token sem versão da credencial");
+        }
+        return new Credencial(Long.valueOf(claims.getSubject()), versao);
     }
 }

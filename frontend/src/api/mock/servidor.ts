@@ -13,10 +13,12 @@ import { limparImagensMock } from './imagens';
 import { rotearPedidos, semearPedidos, type PedidosDb } from './pedidos';
 import { rotearRetencao, semearMovimento, semearRetencao, type RetencaoDb } from './retencao';
 
-interface UsuarioDb { id: number; nome: string; email: string; senhaHash: string; perfil: Perfil; crmv: string | null; ativo: boolean }
+interface UsuarioDb { id: number; nome: string; email: string; senhaHash: string; perfil: Perfil; crmv: string | null; ativo: boolean; credencialVersao: number }
 interface ClienteDb {
   id: number; usuarioId: number | null; nome: string; cpf: string; telefone: string; email: string | null;
   endereco: Endereco; consentimentoWhatsapp: boolean; consentimentoEm: string | null;
+  /** Preenchido quando o cadastro foi removido (LGPD). CPF, telefone e endereço ficam vazios. */
+  anonimizadoEm?: string;
 }
 interface PetDb {
   id: number; clienteId: number; nome: string; especie: Especie; racaId: number; sexo: Sexo;
@@ -27,8 +29,8 @@ interface Banco extends EstoqueDb, BalcaoDb, PedidosDb, ClinicaDb, RetencaoDb {
   tentativas: Record<string, { falhas: number; bloqueadoAte: number | null }>;
 }
 
-// v6: a Fase 6 trouxe a fila de mensagens, as áreas de entrega e o movimento de demonstração. Trocar a chave faz quem tinha a versão anterior começar do zero.
-const CHAVE_BANCO = 'petvet_mock_db_v6';
+// v7: a Fase 7 pôs a versão da credencial no token. Trocar a chave faz quem tinha a versão anterior começar do zero.
+const CHAVE_BANCO = 'petvet_mock_db_v7';
 const MAX_TENTATIVAS = 5;
 const BLOQUEIO_MS = 15 * 60 * 1000;
 
@@ -51,7 +53,7 @@ async function semear(): Promise<Banco> {
   const senhaHash = await hash(SENHA_DEMO);
   const usuarios: UsuarioDb[] = CONTAS_DEMO.map((c, i) => ({
     id: i + 1, nome: c.nome, email: c.email, senhaHash, perfil: c.perfil,
-    crmv: c.perfil === 'VETERINARIO' ? 'CRMV-SP 00000' : null, ativo: true,
+    crmv: c.perfil === 'VETERINARIO' ? 'CRMV-SP 00000' : null, ativo: true, credencialVersao: 0,
   }));
   const endereco = (numero: string, complemento: string | null = null): Endereco => ({
     cep: '05815000', logradouro: 'Rua José Barros Magaldi', numero, complemento,
@@ -197,9 +199,12 @@ function petDto(p: PetDb) {
 
 function logado(db: Banco, cabecalhos: Headers): UsuarioDb | null {
   const token = cabecalhos.get('Authorization')?.replace('Bearer ', '') ?? '';
-  const id = Number(token.replace('mock.', ''));
-  return db.usuarios.find((u) => u.id === id && u.ativo) ?? null;
+  const [, id, versao] = token.split('.').map(Number);
+  return db.usuarios.find((u) => u.id === id && u.ativo && u.credencialVersao === versao) ?? null;
 }
+
+/** Como na API, o token leva a versão da credencial: trocar a senha invalida os anteriores. */
+const gerarToken = (u: UsuarioDb) => `mock.${u.id}.${u.credencialVersao}`;
 
 const ehEquipe = (u: UsuarioDb) => u.perfil !== 'CLIENTE';
 
@@ -226,6 +231,66 @@ function clienteComPermissao(db: Banco, u: UsuarioDb | null, id: number): Client
     throw new ErroHttp(403, 'você só pode acessar os seus próprios dados');
   }
   return cliente;
+}
+
+function clienteAtivoComPermissao(db: Banco, u: UsuarioDb | null, id: number): ClienteDb {
+  const cliente = clienteComPermissao(db, u, id);
+  if (cliente.anonimizadoEm) throw new ErroHttp(404, 'cliente não encontrado');
+  return cliente;
+}
+
+/** Conta a tentativa de senha por email, como o LoginTentativasService (aqui não há IP: o mock é um navegador só). */
+function exigirDesbloqueado(db: Banco, email: string): void {
+  const ate = db.tentativas[email]?.bloqueadoAte;
+  if (!ate || Date.now() >= ate) return;
+  const segundos = Math.ceil((ate - Date.now()) / 1000);
+  throw Object.assign(new ErroHttp(429, `muitas tentativas de login, tente novamente em ${Math.max(1, Math.ceil(segundos / 60))} minuto(s)`), { segundos });
+}
+
+function senhaErrou(db: Banco, email: string): void {
+  const registro = db.tentativas[email];
+  const falhas = (registro && !registro.bloqueadoAte ? registro.falhas : 0) + 1;
+  db.tentativas[email] = { falhas, bloqueadoAte: falhas >= MAX_TENTATIVAS ? Date.now() + BLOQUEIO_MS : null };
+  salvar();
+}
+
+/** Ações sensíveis pedem a senha de novo (ConferenciaDeSenhaService): 422, porque a sessão continua válida. */
+async function conferirSenha(db: Banco, quem: UsuarioDb, senha: unknown): Promise<void> {
+  exigirDesbloqueado(db, quem.email);
+  if (quem.senhaHash !== (await hash(String(senha)))) {
+    senhaErrou(db, quem.email);
+    throw new ErroHttp(422, 'senha incorreta');
+  }
+  delete db.tentativas[quem.email];
+}
+
+const PEDIDO_ANDANDO = ['RECEBIDO', 'SEPARANDO', 'SAIU_PARA_ENTREGA', 'RESERVADO'];
+
+/** Mesmas regras e mesma limpeza do AnonimizacaoService. */
+function anonimizar(db: Banco, cliente: ClienteDb): void {
+  if (db.pedidos.some((p) => p.clienteId === cliente.id && PEDIDO_ANDANDO.includes(p.status))) {
+    throw new ErroHttp(422, 'há pedido ou reserva em andamento: conclua ou cancele antes de excluir o cadastro');
+  }
+  const pets = db.pets.filter((p) => p.clienteId === cliente.id);
+  if (db.atendimentos.some((a) => a.status === 'RASCUNHO' && pets.some((p) => p.id === a.petId))) {
+    throw new ErroHttp(422, 'há um atendimento aguardando a assinatura da veterinária: tente depois que ela assinar');
+  }
+  const conta = db.usuarios.find((u) => u.id === cliente.usuarioId);
+  const nome = 'Cadastro removido';
+  Object.assign(cliente, {
+    usuarioId: null, nome, cpf: '', telefone: '', email: null, consentimentoWhatsapp: false, consentimentoEm: null,
+    endereco: { cep: '', logradouro: '', numero: '', complemento: null, bairro: '', cidade: '', uf: '' }, anonimizadoEm: new Date().toISOString(),
+  });
+  if (conta) {
+    Object.assign(conta, { nome, email: `removido-${conta.id}@anonimizado.invalid`, senhaHash: '!', ativo: false, credencialVersao: conta.credencialVersao + 1 });
+    db.notificacoes = db.notificacoes.filter((n) => n.usuarioId !== conta.id);
+  }
+  pets.forEach((p) => { p.ativo = false; });
+  db.pedidos.filter((p) => p.clienteId === cliente.id && p.enderecoEntrega).forEach((p) => { p.enderecoEntrega = 'endereço removido'; });
+  db.mensagens.filter((m) => m.clienteId === cliente.id).forEach((m) => {
+    m.texto = 'texto removido';
+    if (m.status === 'PENDENTE') Object.assign(m, { status: 'CANCELADA', motivo: 'o cadastro foi removido' });
+  });
 }
 
 function petComPermissao(db: Banco, u: UsuarioDb | null, id: number): PetDb {
@@ -288,23 +353,15 @@ async function rotear(db: Banco, metodo: string, caminho: string, busca: URLSear
       ['senha', !texto(corpo.senha), BRANCO],
     ]);
     const email = texto(corpo.email).toLowerCase();
-    // A API usa IP + email (5) e só email (20). Aqui não há IP: o mock é um navegador só.
-    const chave = email;
-    const registro = db.tentativas[chave];
-    if (registro?.bloqueadoAte && Date.now() < registro.bloqueadoAte) {
-      const segundos = Math.ceil((registro.bloqueadoAte - Date.now()) / 1000);
-      throw Object.assign(new ErroHttp(429, `muitas tentativas de login, tente novamente em ${Math.max(1, Math.ceil(segundos / 60))} minuto(s)`), { segundos });
-    }
+    exigirDesbloqueado(db, email);
     const usuario = db.usuarios.find((u) => u.email === email);
     if (!usuario || usuario.senhaHash !== (await hash(String(corpo.senha))) || !usuario.ativo) {
-      const falhas = (registro && !registro.bloqueadoAte ? registro.falhas : 0) + 1;
-      db.tentativas[chave] = { falhas, bloqueadoAte: falhas >= MAX_TENTATIVAS ? Date.now() + BLOQUEIO_MS : null };
-      salvar();
+      senhaErrou(db, email);
       throw new ErroHttp(401, 'email ou senha inválidos');
     }
-    delete db.tentativas[chave];
+    delete db.tentativas[email];
     salvar();
-    return json(200, { token: `mock.${usuario.id}`, usuario: usuarioDto(db, usuario) });
+    return json(200, { token: gerarToken(usuario), usuario: usuarioDto(db, usuario) });
   }
 
   if (caminho === '/auth/cadastro' && metodo === 'POST') {
@@ -321,14 +378,29 @@ async function rotear(db: Banco, metodo: string, caminho: string, busca: URLSear
     if (db.usuarios.some((u) => u.email === email)) throw new ErroHttp(409, 'email já cadastrado');
     const cpf = digitos(corpo.cpf);
     if (db.clientes.some((c) => c.cpf === cpf)) throw new ErroHttp(409, 'cpf já cadastrado na loja, peça no balcão para ativar sua conta');
-    const usuario: UsuarioDb = { id: proximoId(db.usuarios), nome: texto(corpo.nome), email, senhaHash: await hash(senha), perfil: 'CLIENTE', crmv: null, ativo: true };
+    const usuario: UsuarioDb = { id: proximoId(db.usuarios), nome: texto(corpo.nome), email, senhaHash: await hash(senha), perfil: 'CLIENTE', crmv: null, ativo: true, credencialVersao: 0 };
     db.usuarios.push(usuario);
     db.clientes.push({
       id: proximoId(db.clientes), usuarioId: usuario.id, nome: usuario.nome, cpf, telefone: digitos(corpo.telefone), email,
       endereco: normalizarEndereco(corpo.endereco as Endereco), ...consentimento(null, corpo.consentimentoWhatsapp === true),
     });
     salvar();
-    return json(201, { token: `mock.${usuario.id}`, usuario: usuarioDto(db, usuario) });
+    return json(201, { token: gerarToken(usuario), usuario: usuarioDto(db, usuario) });
+  }
+
+  if (caminho === '/auth/senha' && metodo === 'PUT') {
+    const usuario = exigirLogin(quem);
+    const nova = String(corpo.novaSenha ?? '');
+    validar([
+      ['senhaAtual', !texto(corpo.senhaAtual), BRANCO],
+      ['novaSenha', !nova.trim(), BRANCO], ['novaSenha', !!nova && !senhaValida(nova), SENHA_RUIM],
+    ]);
+    await conferirSenha(db, usuario, corpo.senhaAtual);
+    if (nova === corpo.senhaAtual) throw new ErroHttp(422, 'a nova senha precisa ser diferente da atual');
+    usuario.senhaHash = await hash(nova);
+    usuario.credencialVersao++;
+    salvar();
+    return json(200, { token: gerarToken(usuario), usuario: usuarioDto(db, usuario) });
   }
 
   if (caminho === '/auth/eu' && metodo === 'GET') return json(200, usuarioDto(db, exigirLogin(quem)));
@@ -353,7 +425,7 @@ async function rotear(db: Banco, metodo: string, caminho: string, busca: URLSear
     const crmv = texto(corpo.crmv) || null;
     if (perfil === 'VETERINARIO' && !crmv) throw new ErroHttp(422, 'crmv é obrigatório para veterinário');
     if (db.usuarios.some((u) => u.email === email)) throw new ErroHttp(409, 'email já cadastrado');
-    const usuario: UsuarioDb = { id: proximoId(db.usuarios), nome: texto(corpo.nome), email, senhaHash: await hash(senha), perfil, crmv: perfil === 'VETERINARIO' ? crmv : null, ativo: true };
+    const usuario: UsuarioDb = { id: proximoId(db.usuarios), nome: texto(corpo.nome), email, senhaHash: await hash(senha), perfil, crmv: perfil === 'VETERINARIO' ? crmv : null, ativo: true, credencialVersao: 0 };
     db.usuarios.push(usuario);
     salvar();
     return json(201, usuarioDto(db, usuario));
@@ -366,6 +438,7 @@ async function rotear(db: Banco, metodo: string, caminho: string, busca: URLSear
     if (id === dono.id) throw new ErroHttp(422, 'você não pode desativar a própria conta');
     const membro = db.usuarios.find((u) => u.id === id && ehEquipe(u));
     if (!membro) throw new ErroHttp(404, 'membro da equipe não encontrado');
+    if (membro.ativo && corpo.ativo === false) membro.credencialVersao++;
     membro.ativo = corpo.ativo as boolean;
     salvar();
     return json(200, usuarioDto(db, membro));
@@ -378,7 +451,7 @@ async function rotear(db: Banco, metodo: string, caminho: string, busca: URLSear
     const pareceCpf = soDigitos.length > 0 && /^[\d.\-\s]+$/.test(termo);
     const achados = pareceCpf
       ? soDigitos.length < 3 ? [] : db.clientes.filter((c) => c.cpf.startsWith(soDigitos))
-      : termo.length < 2 ? [] : db.clientes.filter((c) => c.nome.toLowerCase().includes(termo.toLowerCase()));
+      : termo.length < 2 ? [] : db.clientes.filter((c) => !c.anonimizadoEm && c.nome.toLowerCase().includes(termo.toLowerCase()));
     return json(200, achados.sort((a, b) => a.nome.localeCompare(b.nome)).slice(0, 20)
       .map((c) => ({ id: c.id, nome: c.nome, cpf: c.cpf, telefone: c.telefone })));
   }
@@ -415,7 +488,7 @@ async function rotear(db: Banco, metodo: string, caminho: string, busca: URLSear
         ...regrasEndereco(corpo.endereco as Endereco),
       ]);
     }
-    const cliente = clienteComPermissao(db, quem, Number(m[1]));
+    const cliente = clienteAtivoComPermissao(db, quem, Number(m[1]));
     if (metodo === 'GET') return json(200, clienteDto(cliente));
     if (metodo === 'PUT') {
       Object.assign(cliente, {
@@ -427,9 +500,20 @@ async function rotear(db: Banco, metodo: string, caminho: string, busca: URLSear
     }
   }
 
+  if ((m = caminho.match(/^\/clientes\/(\d+)\/anonimizacao$/)) && metodo === 'POST') {
+    exigirLogin(quem);
+    validar([['senha', !texto(corpo.senha), BRANCO]]);
+    const usuario = exigirPerfil(quem, 'DONO', 'CLIENTE');
+    const cliente = clienteAtivoComPermissao(db, usuario, Number(m[1]));
+    await conferirSenha(db, usuario, corpo.senha);
+    anonimizar(db, cliente);
+    salvar();
+    return json(204);
+  }
+
   if ((m = caminho.match(/^\/clientes\/(\d+)\/pets$/))) {
     if (metodo === 'POST') validarCorpoPet(corpo);
-    const cliente = clienteComPermissao(db, quem, Number(m[1]));
+    const cliente = clienteAtivoComPermissao(db, quem, Number(m[1]));
     if (metodo === 'GET') {
       return json(200, db.pets.filter((p) => p.clienteId === cliente.id && p.ativo).sort((a, b) => a.nome.localeCompare(b.nome)).map(petDto));
     }
@@ -484,6 +568,7 @@ async function rotear(db: Banco, metodo: string, caminho: string, busca: URLSear
     quem,
     nomeUsuario: (id) => db.usuarios.find((u) => u.id === id)?.nome ?? '',
     nomeCliente: (id) => db.clientes.find((c) => c.id === id)?.nome ?? null,
+    clienteRemovido: (id) => db.clientes.some((c) => c.id === id && c.anonimizadoEm),
     salvar,
   });
   if (balcao) return balcao;

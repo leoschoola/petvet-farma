@@ -64,11 +64,11 @@ class ClienteServiceTest {
 
     @Test
     void buscaComLetrasProcuraPeloNome() {
-        when(clienteRepository.findTop20ByNomeContainingIgnoreCaseOrderByNomeAsc(anyString())).thenReturn(List.of());
+        when(clienteRepository.findTop20ByAnonimizadoEmIsNullAndNomeContainingIgnoreCaseOrderByNomeAsc(anyString())).thenReturn(List.of());
 
         service.buscar("ana");
 
-        verify(clienteRepository).findTop20ByNomeContainingIgnoreCaseOrderByNomeAsc("ana");
+        verify(clienteRepository).findTop20ByAnonimizadoEmIsNullAndNomeContainingIgnoreCaseOrderByNomeAsc("ana");
     }
 
     @Test
@@ -93,6 +93,35 @@ class ClienteServiceTest {
         when(usuarioLogadoService.atual()).thenReturn(new UsuarioLogado(1L, Perfil.FUNCIONARIO));
 
         assertThat(service.buscarComPermissao(10L).getId()).isEqualTo(10L);
+    }
+
+    @Test
+    void cadastroAnonimizadoSomeDoCadastroMasContinuaAcessivelParaOProntuario() {
+        Cliente c = clienteDoUsuario(5L);
+        c.anonimizar(1L, java.time.LocalDateTime.now());
+        when(clienteRepository.findById(10L)).thenReturn(Optional.of(c));
+        when(usuarioLogadoService.atual()).thenReturn(new UsuarioLogado(1L, Perfil.VETERINARIO));
+
+        assertThat(service.buscarComPermissao(10L).getNome()).isEqualTo("Cadastro removido");
+        assertThatThrownBy(() -> service.buscarAtivoComPermissao(10L))
+                .isInstanceOf(br.com.petvetfarma.api.exception.RecursoNaoEncontradoException.class);
+    }
+
+    @Test
+    void anonimizarApagaTudoQueIdentificaENaoRepete() {
+        Cliente c = clienteDoUsuario(5L);
+        c.definirConsentimentoWhatsapp(true);
+
+        c.anonimizar(1L, java.time.LocalDateTime.now());
+
+        assertThat(c.getCpf()).isNull();
+        assertThat(c.getTelefone()).isNull();
+        assertThat(c.getEmail()).isNull();
+        assertThat(c.getEndereco()).isEqualTo(new Cliente.Endereco(null, null, null, null, null, null, null));
+        assertThat(c.getUsuario()).isNull();
+        assertThat(c.isConsentimentoWhatsapp()).isFalse();
+        assertThatThrownBy(() -> c.anonimizar(1L, java.time.LocalDateTime.now()))
+                .isInstanceOf(br.com.petvetfarma.api.exception.RegraNegocioException.class);
     }
 
     @Test
