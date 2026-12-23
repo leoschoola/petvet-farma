@@ -1,0 +1,182 @@
+.loja__colunas {
+  display: grid;
+  gap: 24px;
+}
+
+@media (min-width: 860px) {
+  .loja__colunas {
+    grid-template-columns: 1fr 380px;
+    align-items: start;
+  }
+}
+
+.loja__fechar {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+}
+
+.loja__nota {
+  margin: 0;
+  font-size: 15px;
+  color: var(--cor-texto-suave);
+}
+
+.loja__credito {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.loja__credito input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--cor-marca);
+}
+
+/* Linha do tempo do pedido, estilo app de entrega: o passo atual em vermelho. */
+.linha-tempo {
+  list-style: none;
+  padding: 0;
+  margin: 16px 0;
+  display: grid;
+  gap: 0;
+}
+
+.linha-tempo li {
+  position: relative;
+  padding: 0 0 18px 30px;
+  color: var(--cor-texto-suave);
+}
+
+.linha-tempo li::before {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: 4px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid var(--cor-borda-campo);
+  background: #fff;
+}
+
+.linha-tempo li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 13px;
+  top: 20px;
+  bottom: 0;
+  width: 2px;
+  background: var(--cor-borda);
+}
+
+.linha-tempo .feito {
+  color: var(--cor-texto);
+}
+
+.linha-tempo .feito::before {
+  background: var(--cor-texto);
+  border-color: var(--cor-texto);
+}
+
+.linha-tempo .atual {
+  color: var(--cor-marca);
+  font-weight: 700;
+}
+
+.linha-tempo .atual::before {
+  background: var(--cor-marca);
+  border-color: var(--cor-marca);
+  box-shadow: 0 0 0 4px #c4161c22;
+}
+
+.linha-tempo small {
+  display: block;
+  font-weight: 400;
+  color: var(--cor-texto-suave);
+}
+
+.pedidos {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 0;
+  display: grid;
+  gap: 8px;
+}
+
+.pedidos a {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  padding: 12px 14px;
+  min-height: 44px;
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+  color: var(--cor-texto);
+  text-decoration: none;
+}
+
+.pedidos a:hover {
+  border-color: var(--cor-marca);
+}
+
+.pedidos strong {
+  font-family: var(--fonte-titulo);
+}
+
+.pedidos small {
+  color: var(--cor-texto-suave);
+}
+
+.selo--status {
+  justify-self: end;
+  background: #f6f2ef;
+  color: var(--cor-texto);
+}
+
+.selo--ativo {
+  background: var(--cor-marca);
+  color: #fff;
+}
+
+.avisos {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  border-left: 4px solid var(--cor-marca);
+}
+
+.avisos li {
+  padding: 8px 12px;
+}
+
+.avisos .novo {
+  font-weight: 700;
+}
+
+
+.recompra {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  display: grid;
+  gap: 8px;
+}
+
+.recompra li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.recompra small {
+  display: block;
+  color: var(--cor-texto-suave);
+}

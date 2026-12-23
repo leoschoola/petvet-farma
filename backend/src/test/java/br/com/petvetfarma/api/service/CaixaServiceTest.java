@@ -16,6 +16,7 @@ import br.com.petvetfarma.api.model.Usuario;
 import br.com.petvetfarma.api.repository.CaixaLancamentoRepository;
 import br.com.petvetfarma.api.repository.CaixaRepository;
 import br.com.petvetfarma.api.repository.UsuarioRepository;
+import br.com.petvetfarma.api.repository.PedidoRepository;
 import br.com.petvetfarma.api.repository.VendaRepository;
 import br.com.petvetfarma.api.security.UsuarioLogado;
 import br.com.petvetfarma.api.security.UsuarioLogadoService;
@@ -51,6 +52,7 @@ class CaixaServiceTest {
     @Mock private CaixaRepository caixaRepository;
     @Mock private CaixaLancamentoRepository lancamentoRepository;
     @Mock private VendaRepository vendaRepository;
+    @Mock private PedidoRepository pedidoRepository;
     @Mock private UsuarioRepository usuarioRepository;
     @Mock private UsuarioLogadoService usuarioLogadoService;
 
@@ -65,7 +67,7 @@ class CaixaServiceTest {
 
     @BeforeEach
     void criar() {
-        service = new CaixaService(caixaRepository, lancamentoRepository, vendaRepository, usuarioRepository,
+        service = new CaixaService(caixaRepository, lancamentoRepository, vendaRepository, pedidoRepository, usuarioRepository,
                 usuarioLogadoService, new VendaMapper(), relogio);
         Usuario bruno = new Usuario("Bruno", "b@teste.dev", "x", Perfil.FUNCIONARIO, null);
         caixa = new Caixa(bruno, LocalDateTime.of(2026, 12, 21, 9, 0), new BigDecimal("100.00"));

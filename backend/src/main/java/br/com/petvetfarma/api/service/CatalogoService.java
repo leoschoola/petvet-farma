@@ -138,7 +138,8 @@ public class CatalogoService {
     }
 
     /** Monta as respostas com 2 consultas no total (fotos e disponibilidade), seja 1 produto ou 100. */
-    private List<ProdutoResponseDTO> paraResponse(List<Produto> produtos) {
+    /** Também usado pelo "comprar de novo" do PedidoService (mesmo pacote). */
+    List<ProdutoResponseDTO> paraResponse(List<Produto> produtos) {
         if (produtos.isEmpty()) {
             return List.of();
         }

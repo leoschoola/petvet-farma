@@ -21,6 +21,7 @@ import br.com.petvetfarma.api.model.Usuario;
 import br.com.petvetfarma.api.repository.CaixaLancamentoRepository;
 import br.com.petvetfarma.api.repository.CaixaRepository;
 import br.com.petvetfarma.api.repository.UsuarioRepository;
+import br.com.petvetfarma.api.repository.PedidoRepository;
 import br.com.petvetfarma.api.repository.VendaRepository;
 import br.com.petvetfarma.api.security.UsuarioLogadoService;
 import org.springframework.data.domain.PageRequest;
@@ -32,7 +33,10 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -48,17 +52,19 @@ public class CaixaService {
     private final CaixaRepository caixaRepository;
     private final CaixaLancamentoRepository lancamentoRepository;
     private final VendaRepository vendaRepository;
+    private final PedidoRepository pedidoRepository;
     private final UsuarioRepository usuarioRepository;
     private final UsuarioLogadoService usuarioLogadoService;
     private final VendaMapper mapper;
     private final Clock relogio;
 
     public CaixaService(CaixaRepository caixaRepository, CaixaLancamentoRepository lancamentoRepository,
-                        VendaRepository vendaRepository, UsuarioRepository usuarioRepository,
+                        VendaRepository vendaRepository, PedidoRepository pedidoRepository, UsuarioRepository usuarioRepository,
                         UsuarioLogadoService usuarioLogadoService, VendaMapper mapper, Clock relogio) {
         this.caixaRepository = caixaRepository;
         this.lancamentoRepository = lancamentoRepository;
         this.vendaRepository = vendaRepository;
+        this.pedidoRepository = pedidoRepository;
         this.usuarioRepository = usuarioRepository;
         this.usuarioLogadoService = usuarioLogadoService;
         this.mapper = mapper;
@@ -138,29 +144,48 @@ public class CaixaService {
         return caixa;
     }
 
-    /** Abertura + vendas em dinheiro + suprimentos − sangrias. */
+    /** Abertura + recebimentos em dinheiro (vendas e retiradas de reserva) + suprimentos − sangrias. */
     BigDecimal dinheiroEsperado(Caixa caixa) {
-        BigDecimal vendasDinheiro = vendaRepository.resumirPorForma(caixa.getId()).stream()
-                .filter(r -> r.getForma() == FormaPagamento.DINHEIRO)
-                .map(VendaRepository.ResumoPorForma::getTotal)
+        BigDecimal dinheiro = resumoDoCaixa(caixa.getId()).stream()
+                .filter(r -> r.forma() == FormaPagamento.DINHEIRO)
+                .map(Recebido::total)
                 .findFirst().orElse(BigDecimal.ZERO);
         return Moeda.arredondar(caixa.getValorAbertura()
-                .add(vendasDinheiro)
+                .add(dinheiro)
                 .add(lancamentoRepository.somar(caixa.getId(), TipoLancamentoCaixa.SUPRIMENTO))
                 .subtract(lancamentoRepository.somar(caixa.getId(), TipoLancamentoCaixa.SANGRIA)));
     }
 
+    /** O que entrou no caixa por forma: vendas do balcão somadas às retiradas de reserva (fase 4). */
+    List<Recebido> resumoDoCaixa(Long caixaId) {
+        Map<FormaPagamento, Recebido> porForma = new EnumMap<>(FormaPagamento.class);
+        List<VendaRepository.ResumoPorForma> linhas = new ArrayList<>(vendaRepository.resumirPorForma(caixaId));
+        linhas.addAll(pedidoRepository.resumirRetiradasPorForma(caixaId));
+        for (VendaRepository.ResumoPorForma r : linhas) {
+            Recebido novo = new Recebido(r.getForma(), r.getQuantidade(), nulo(r.getTotal()), nulo(r.getTaxas()));
+            porForma.merge(r.getForma(), novo, (a, b) -> new Recebido(a.forma(), a.quantidade() + b.quantidade(),
+                    a.total().add(b.total()), a.taxas().add(b.taxas())));
+        }
+        return List.copyOf(porForma.values());
+    }
+
+    record Recebido(FormaPagamento forma, long quantidade, BigDecimal total, BigDecimal taxas) {
+    }
+
+    private static BigDecimal nulo(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
+    }
+
     private CaixaResponseDTO paraResponse(Caixa caixa) {
         boolean dono = usuarioLogadoService.atual().perfil() == Perfil.DONO;
-        List<VendaRepository.ResumoPorForma> resumo = vendaRepository.resumirPorForma(caixa.getId());
+        List<Recebido> resumo = resumoDoCaixa(caixa.getId());
         List<ResumoFormaDTO> porForma = resumo.stream()
-                .map(r -> new ResumoFormaDTO(r.getForma(), r.getQuantidade(), r.getTotal(), dono ? r.getTaxas() : null))
+                .map(r -> new ResumoFormaDTO(r.forma(), r.quantidade(), Moeda.arredondar(r.total()),
+                        dono ? Moeda.arredondar(r.taxas()) : null))
                 .toList();
-        long quantidade = resumo.stream().mapToLong(VendaRepository.ResumoPorForma::getQuantidade).sum();
-        BigDecimal total = Moeda.arredondar(resumo.stream().map(VendaRepository.ResumoPorForma::getTotal)
-                .reduce(BigDecimal.ZERO, BigDecimal::add));
-        BigDecimal taxas = Moeda.arredondar(resumo.stream().map(VendaRepository.ResumoPorForma::getTaxas)
-                .reduce(BigDecimal.ZERO, BigDecimal::add));
+        long quantidade = resumo.stream().mapToLong(Recebido::quantidade).sum();
+        BigDecimal total = Moeda.arredondar(resumo.stream().map(Recebido::total).reduce(BigDecimal.ZERO, BigDecimal::add));
+        BigDecimal taxas = Moeda.arredondar(resumo.stream().map(Recebido::taxas).reduce(BigDecimal.ZERO, BigDecimal::add));
         return new CaixaResponseDTO(caixa.getId(), caixa.getStatus(), caixa.getAbertoPor().getNome(),
                 caixa.getAbertoEm(), caixa.getValorAbertura(), quantidade, total, porForma,
                 Moeda.arredondar(lancamentoRepository.somar(caixa.getId(), TipoLancamentoCaixa.SUPRIMENTO)),

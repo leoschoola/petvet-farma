@@ -92,7 +92,7 @@ export const NOME_PERFIL: Record<Perfil, string> = {
 
 /** UNIDADE: quantidade em unidades. GRANEL: quantidade em gramas e preço por kg. */
 export type TipoVenda = 'UNIDADE' | 'GRANEL';
-export type TipoMovimentacao = 'ENTRADA' | 'AJUSTE_POSITIVO' | 'AJUSTE_NEGATIVO' | 'PERDA' | 'VENDA';
+export type TipoMovimentacao = 'ENTRADA' | 'AJUSTE_POSITIVO' | 'AJUSTE_NEGATIVO' | 'PERDA' | 'VENDA' | 'PEDIDO' | 'DEVOLUCAO_PEDIDO';
 
 export interface Categoria {
   id: number;
@@ -210,6 +210,8 @@ export const NOME_MOVIMENTACAO: Record<TipoMovimentacao, string> = {
   AJUSTE_NEGATIVO: 'Ajuste (−)',
   PERDA: 'Perda',
   VENDA: 'Venda',
+  PEDIDO: 'Pedido online',
+  DEVOLUCAO_PEDIDO: 'Devolução de pedido',
 };
 
 // ---- Fase 3: balcão e caixa ----
@@ -336,3 +338,114 @@ export interface TaxaCartao {
   parcelas: number;
   percentual: number;
 }
+
+// ---- Fase 4: loja online ----
+
+export type TipoPedido = 'ENTREGA' | 'RETIRADA';
+export type StatusPedido = 'RECEBIDO' | 'SEPARANDO' | 'SAIU_PARA_ENTREGA' | 'ENTREGUE' | 'RESERVADO' | 'RETIRADO'
+  | 'EXPIRADO' | 'CANCELADO';
+export type MetodoPagamentoOnline = 'PIX' | 'CARTAO';
+
+export interface ItemPedidoPedido {
+  produtoId: number;
+  /** Unidades, ou gramas no granel. */
+  quantidade: number;
+}
+
+export interface PedidoPedido {
+  tipo: TipoPedido;
+  itens: ItemPedidoPedido[];
+  dataRetirada: string | null;
+  usarCredito: boolean;
+  pagamento: { metodo: MetodoPagamentoOnline; simularRecusa: boolean } | null;
+}
+
+export interface ItemPedido {
+  produtoId: number;
+  nome: string;
+  tipoVenda: TipoVenda;
+  quantidade: number;
+  precoUnitario: number;
+  total: number;
+}
+
+export interface EventoPedido {
+  status: StatusPedido;
+  descricao: string;
+  em: string;
+}
+
+export interface Pedido {
+  id: number;
+  tipo: TipoPedido;
+  status: StatusPedido;
+  statusDescricao: string;
+  cliente: string;
+  itens: ItemPedido[];
+  subtotal: number;
+  frete: number;
+  total: number;
+  sinal: number | null;
+  restante: number | null;
+  creditoUsado: number;
+  pagoOnline: number;
+  metodoOnline: MetodoPagamentoOnline | null;
+  dataRetirada: string | null;
+  enderecoEntrega: string | null;
+  eventos: EventoPedido[];
+  /** Próximo passo da entrega (só para a equipe). */
+  proximoStatus: StatusPedido | null;
+  podeCancelar: boolean;
+  retiradaForma: FormaPagamento | null;
+  retiradaValor: number | null;
+  retiradaTroco: number | null;
+  /** Só para o dono. */
+  retiradaTaxaValor: number | null;
+  criadoEm: string;
+}
+
+export interface PedidoResumo {
+  id: number;
+  tipo: TipoPedido;
+  status: StatusPedido;
+  statusDescricao: string;
+  cliente: string;
+  total: number;
+  restante: number | null;
+  dataRetirada: string | null;
+  criadoEm: string;
+}
+
+export interface EntregaCep {
+  cep: string;
+  atende: boolean;
+  regiao: string | null;
+  frete: number | null;
+}
+
+export interface Credito {
+  saldo: number;
+  extrato: { valor: number; motivo: string; pedidoId: number | null; em: string }[];
+}
+
+export interface Avisos {
+  naoLidas: number;
+  avisos: { id: number; texto: string; pedidoId: number | null; lida: boolean; em: string }[];
+}
+
+export interface Recompra {
+  produto: Produto;
+  ultimaCompra: string;
+  vezes: number;
+}
+
+export const NOME_STATUS: Record<StatusPedido, string> = {
+  RECEBIDO: 'Pedido recebido',
+  SEPARANDO: 'Separando',
+  SAIU_PARA_ENTREGA: 'Saiu para entrega',
+  ENTREGUE: 'Entregue',
+  RESERVADO: 'Reservado',
+  RETIRADO: 'Retirado',
+  EXPIRADO: 'Expirado',
+  CANCELADO: 'Cancelado',
+};

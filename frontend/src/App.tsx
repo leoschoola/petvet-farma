@@ -4,8 +4,10 @@ import Cabecalho from './components/Cabecalho';
 import RotaProtegida from './components/RotaProtegida';
 import Rodape from './components/Rodape';
 import { AuthProvider } from './context/AuthContext';
+import { CarrinhoProvider } from './context/CarrinhoContext';
 import Balcao from './pages/Balcao';
 import CaixaDia from './pages/CaixaDia';
+import Carrinho from './pages/Carrinho';
 import Cadastro from './pages/Cadastro';
 import Catalogo from './pages/Catalogo';
 import ClienteDetalhe from './pages/ClienteDetalhe';
@@ -14,9 +16,12 @@ import Entrar from './pages/Entrar';
 import Equipe from './pages/Equipe';
 import Estoque from './pages/Estoque';
 import Home from './pages/Home';
+import MeusPedidos from './pages/MeusPedidos';
 import MeusPets from './pages/MeusPets';
 import MinhaConta from './pages/MinhaConta';
 import NaoEncontrada from './pages/NaoEncontrada';
+import PedidoDetalhe from './pages/PedidoDetalhe';
+import PedidosEquipe from './pages/PedidosEquipe';
 import ProdutoEstoque, { NovoProduto } from './pages/ProdutoEstoque';
 import './styles/formulario.css';
 
@@ -25,6 +30,7 @@ const EQUIPE = ['DONO', 'FUNCIONARIO', 'VETERINARIO'] as const;
 export default function App() {
   return (
     <AuthProvider>
+      <CarrinhoProvider>
       <Cabecalho />
       {USAR_MOCK && (
         <p className="aviso-demo" role="note">
@@ -41,6 +47,10 @@ export default function App() {
           <Route path="/clientes" element={<RotaProtegida perfis={[...EQUIPE]}><Clientes /></RotaProtegida>} />
           <Route path="/clientes/:id" element={<RotaProtegida perfis={[...EQUIPE]}><ClienteDetalhe /></RotaProtegida>} />
           <Route path="/produtos" element={<Catalogo />} />
+          <Route path="/carrinho" element={<Carrinho />} />
+          <Route path="/meus-pedidos" element={<RotaProtegida perfis={['CLIENTE']}><MeusPedidos /></RotaProtegida>} />
+          <Route path="/pedidos" element={<RotaProtegida perfis={['DONO', 'FUNCIONARIO']}><PedidosEquipe /></RotaProtegida>} />
+          <Route path="/pedidos/:id" element={<RotaProtegida perfis={['CLIENTE', 'DONO', 'FUNCIONARIO']}><PedidoDetalhe /></RotaProtegida>} />
           <Route path="/estoque" element={<RotaProtegida perfis={[...EQUIPE]}><Estoque /></RotaProtegida>} />
           <Route path="/estoque/novo" element={<RotaProtegida perfis={['DONO', 'FUNCIONARIO']}><NovoProduto /></RotaProtegida>} />
           <Route path="/estoque/:id" element={<RotaProtegida perfis={[...EQUIPE]}><ProdutoEstoque /></RotaProtegida>} />
@@ -51,6 +61,7 @@ export default function App() {
         </Routes>
       </main>
       <Rodape />
+      </CarrinhoProvider>
     </AuthProvider>
   );
 }

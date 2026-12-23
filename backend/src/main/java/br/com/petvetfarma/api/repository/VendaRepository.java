@@ -28,6 +28,15 @@ public interface VendaRepository extends JpaRepository<Venda, Long> {
             """)
     List<ResumoPorForma> resumirPorForma(@Param("caixaId") Long caixaId);
 
+    /** "Comprar de novo" também olha as compras do cliente no balcão. */
+    @Query("""
+            select i.produto.id as produtoId, max(v.criadoEm) as ultima, count(i) as vezes
+            from VendaItem i join i.venda v
+            where v.cliente.id = :clienteId
+            group by i.produto.id
+            """)
+    List<PedidoRepository.Recompra> recompraDoBalcao(@Param("clienteId") Long clienteId);
+
     interface ResumoPorForma {
         FormaPagamento getForma();
         Long getQuantidade();

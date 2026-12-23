@@ -9,6 +9,7 @@ import { rotearBalcao, semearBalcao, type BalcaoDb } from './balcao';
 import { rotearCatalogo, semearEstoque, type EstoqueDb } from './catalogo';
 import { CONTAS_DEMO, LOJA, RACAS, SENHA_DEMO } from './dados';
 import { limparImagensMock } from './imagens';
+import { rotearPedidos, semearPedidos, type PedidosDb } from './pedidos';
 
 interface UsuarioDb { id: number; nome: string; email: string; senhaHash: string; perfil: Perfil; crmv: string | null; ativo: boolean }
 interface ClienteDb {
@@ -19,13 +20,13 @@ interface PetDb {
   id: number; clienteId: number; nome: string; especie: Especie; racaId: number; sexo: Sexo;
   dataNascimento: string; castrado: boolean; ativo: boolean;
 }
-interface Banco extends EstoqueDb, BalcaoDb {
+interface Banco extends EstoqueDb, BalcaoDb, PedidosDb {
   usuarios: UsuarioDb[]; clientes: ClienteDb[]; pets: PetDb[];
   tentativas: Record<string, { falhas: number; bloqueadoAte: number | null }>;
 }
 
-// v3: a Fase 3 trouxe balcão e caixa. Trocar a chave faz quem tinha a versão anterior começar do zero.
-const CHAVE_BANCO = 'petvet_mock_db_v3';
+// v4: a Fase 4 trouxe pedidos, crédito e avisos. Trocar a chave faz quem tinha a versão anterior começar do zero.
+const CHAVE_BANCO = 'petvet_mock_db_v4';
 const MAX_TENTATIVAS = 5;
 const BLOQUEIO_MS = 15 * 60 * 1000;
 
@@ -70,6 +71,7 @@ async function semear(): Promise<Banco> {
     tentativas: {},
     ...semearEstoque(),
     ...semearBalcao(),
+    ...semearPedidos(),
   };
 }
 
@@ -472,6 +474,19 @@ async function rotear(db: Banco, metodo: string, caminho: string, busca: URLSear
     salvar,
   });
   if (balcao) return balcao;
+
+  const pedidos = await rotearPedidos(db, metodo, caminho, busca, corpo as Record<string, unknown>, {
+    erro: (status, mensagem) => new ErroHttp(status, mensagem),
+    json,
+    validar,
+    exigirLogin: () => exigirLogin(quem),
+    exigirPerfil: (...perfis) => exigirPerfil(quem, ...perfis),
+    quem,
+    nomeUsuario: (id) => db.usuarios.find((u) => u.id === id)?.nome ?? '',
+    nomeCliente: (id) => db.clientes.find((c) => c.id === id)?.nome ?? null,
+    salvar,
+  });
+  if (pedidos) return pedidos;
 
   // Igual à API: rota que não existe exige login antes de dizer que não existe.
   if (!quem) throw new ErroHttp(401, 'autenticação necessária');

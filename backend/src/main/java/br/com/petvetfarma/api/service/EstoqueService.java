@@ -81,7 +81,7 @@ public class EstoqueService {
             throw new RegraNegocioException("produto inativo, reative antes de dar entrada");
         }
         TipoMovimentacao tipo = dto.tipo() == null ? TipoMovimentacao.ENTRADA : dto.tipo();
-        if (!tipo.isEntrada()) {
+        if (tipo != TipoMovimentacao.ENTRADA && tipo != TipoMovimentacao.AJUSTE_POSITIVO) {
             throw new RegraNegocioException("entrada aceita só ENTRADA ou AJUSTE_POSITIVO");
         }
         if (tipo == TipoMovimentacao.AJUSTE_POSITIVO && texto(dto.motivo()) == null) {

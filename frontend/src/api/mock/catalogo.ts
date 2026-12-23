@@ -17,6 +17,8 @@ export interface LoteDb { id: number; produtoId: number; codigo: string; validad
 export interface MovimentacaoDb {
   id: number; produtoId: number; loteId: number; tipo: TipoMovimentacao; quantidade: number;
   custoUnitario: number | null; motivo: string | null; usuarioId: number; criadoEm: string;
+  /** Só nas movimentações PEDIDO e DEVOLUCAO_PEDIDO (Fase 4). */
+  pedidoId?: number;
 }
 export interface EstoqueDb { produtos: ProdutoDb[]; lotes: LoteDb[]; movimentacoes: MovimentacaoDb[] }
 
