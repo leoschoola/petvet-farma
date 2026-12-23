@@ -18,7 +18,8 @@ da veterinária: outra pessoa sabia a senha dela.
    sem o `CHECK` um erro no código poderia gravar um cliente sem CPF.
 3. **Cópias em outras tabelas** ficam listadas num lugar só (`AnonimizacaoRepository`): endereço no pedido, texto das mensagens e
    avisos do app. Tabela nova com dado de cliente precisa entrar lá.
-4. **O que fica:** prontuário, termos e vacinas, com o nome do tutor que estava na assinatura. Só a veterinária lê, inclusive a declaração de comparecimento. Os pets são
+4. **O que fica:** prontuário, termos e vacinas, com o nome do tutor que estava na assinatura. Só a veterinária lê o que tem
+   esse nome, inclusive a declaração de comparecimento (a carteira de vacinas não identifica ninguém). Os pets são
    arquivados: não recebem lembrete nem atendimento novo, e a clínica ainda os acha pelo nome.
 5. **Quem pode:** o próprio cliente ou o dono (a pedido), sempre digitando a própria senha. Funcionário e veterinária não.
 6. **Quando não pode (422):** pedido ou reserva em andamento. Crédito na loja não impede, mas a tela avisa quanto se perde.
