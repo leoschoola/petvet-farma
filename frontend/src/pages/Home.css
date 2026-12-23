@@ -1,0 +1,85 @@
+.capa {
+  background: var(--cor-marca);
+  color: #fff;
+  padding: 40px 0 32px;
+}
+
+.capa__conteudo {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.capa__logo {
+  border-radius: 50%;
+  background: #fff;
+}
+
+.capa h1 {
+  font-size: 40px;
+  line-height: 1;
+  font-weight: 800;
+}
+
+.capa p {
+  margin: 0;
+  max-width: 34ch;
+  font-size: 16px;
+  color: var(--cor-marca-clara);
+}
+
+.home__corpo {
+  display: grid;
+  gap: 32px;
+  padding-top: 28px;
+}
+
+.home__titulo {
+  font-size: 22px;
+  margin-bottom: 4px;
+}
+
+.servicos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.servicos__item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--cor-borda);
+}
+
+.servicos__item span {
+  color: var(--cor-texto-suave);
+}
+
+.home__nota {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--cor-texto-suave);
+}
+
+.home__erro {
+  color: var(--cor-marca-escura);
+  font-weight: 700;
+}
+
+/* A partir do tablet: duas colunas lado a lado. */
+@media (min-width: 768px) {
+  .capa {
+    padding: 56px 0 44px;
+  }
+
+  .capa h1 {
+    font-size: 52px;
+  }
+
+  .home__corpo {
+    grid-template-columns: 1fr 1fr;
+    gap: 48px;
+  }
+}

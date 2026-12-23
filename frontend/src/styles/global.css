@@ -1,0 +1,95 @@
+/* Tokens da marca, os mesmos do protótipo v5 aprovado. */
+:root {
+  --cor-marca: #c4161c;
+  --cor-marca-escura: #7e0e14;
+  --cor-link: #b0141c;
+  --cor-marca-clara: #ffe3e1;
+  --cor-texto: #1c1917;
+  --cor-texto-suave: #6b6460;
+  --cor-borda: #ece6e1;
+  --cor-borda-campo: #d4ccc7;
+  --cor-fundo: #ffffff;
+  --raio: 8px;
+  --fonte-titulo: 'Bricolage Grotesque', system-ui, sans-serif;
+  --fonte-texto: 'DM Sans', system-ui, sans-serif;
+  --largura-max: 960px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--cor-fundo);
+  color: var(--cor-texto);
+  font-family: var(--fonte-texto);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--cor-link);
+}
+
+a:hover {
+  color: var(--cor-marca-escura);
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--fonte-titulo);
+  letter-spacing: -0.3px;
+  margin: 0;
+}
+
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--cor-marca);
+  outline-offset: 2px;
+}
+
+.container {
+  width: 100%;
+  max-width: var(--largura-max);
+  margin: 0 auto;
+  padding: 0 16px;
+}
+
+/* Rótulo pequeno em caixa alta, usado acima de listas e seções. */
+.rotulo {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: var(--cor-texto-suave);
+}
+
+.visualmente-oculto {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.aviso-demo {
+  margin: 0;
+  padding: 6px 16px;
+  background: var(--cor-texto);
+  color: #fff;
+  font-size: 12px;
+  text-align: center;
+}
