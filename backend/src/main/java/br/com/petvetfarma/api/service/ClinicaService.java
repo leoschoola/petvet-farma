@@ -272,6 +272,9 @@ public class ClinicaService {
                 .orElseThrow(() -> new RecursoNaoEncontradoException("atendimento não encontrado"));
         exigirTutorOuEquipe(a.getPet());
         if (a.isRascunho()) {
+            if (usuarioLogadoService.atual().perfil() == Perfil.CLIENTE) {
+                throw new RecursoNaoEncontradoException("atendimento não encontrado"); // rascunho não existe para o tutor
+            }
             throw new RegraNegocioException("a declaração sai depois que o atendimento é assinado (é a hora da saída)");
         }
         DocumentoPdf doc = new DocumentoPdf("Declaração de comparecimento")

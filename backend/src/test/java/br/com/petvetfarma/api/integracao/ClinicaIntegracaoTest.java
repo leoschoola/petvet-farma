@@ -392,6 +392,7 @@ class ClinicaIntegracaoTest extends IntegracaoBase {
         long rascunho = abrir(petId, "RETORNO");
         ler(vet, "/atendimentos/" + rascunho + "/pdf").andExpect(status().isUnprocessableContent());
         ler(funcionario, "/atendimentos/" + rascunho + "/declaracao").andExpect(status().isUnprocessableContent());
+        ler(tutor.getUsuario(), "/atendimentos/" + rascunho + "/declaracao").andExpect(status().isNotFound());
         ler(vet, "/atendimentos/" + rascunho).andExpect(jsonPath("$.assinadoEm").value(nullValue()));
     }
 

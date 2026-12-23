@@ -45,6 +45,8 @@ describe('servidor mock: clínica da Fase 5 igual à API', () => {
     const velha = await put(`/atendimentos/${id}`, { versao: 0, ...SOAP }, paula);
     expect(velha.status).toBe(409);
     expect((await get(`/atendimentos/${id}`, ana)).status).toBe(404);
+    expect((await get(`/atendimentos/${id}/declaracao`, ana)).status).toBe(404);
+    expect((await get(`/atendimentos/${id}/declaracao`, bruno)).status).toBe(422);
     const assinado = await (await post(`/atendimentos/${id}/assinar`, { versao: 1 }, paula)).json();
     expect([assinado.status, assinado.crmv, assinado.podeEditar]).toEqual(['ASSINADO', 'CRMV-SP 00000', false]);
     expect((await put(`/atendimentos/${id}`, { versao: 2, ...SOAP }, paula)).status).toBe(422);

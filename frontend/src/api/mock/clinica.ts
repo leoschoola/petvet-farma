@@ -426,6 +426,7 @@ export async function rotearClinica(db: Db, metodo: string, caminho: string, bus
     const a = buscarAtendimento(id());
     const pet = petDe(a.petId);
     f.posseCliente(pet.clienteId);
+    if (a.status === 'RASCUNHO' && f.quem?.perfil === 'CLIENTE') throw f.erro(404, 'atendimento não encontrado');
     if (a.status === 'RASCUNHO') throw f.erro(422, 'a declaração sai depois que o atendimento é assinado (é a hora da saída)');
     const hora = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
     return pdf('Declaração de comparecimento', [
