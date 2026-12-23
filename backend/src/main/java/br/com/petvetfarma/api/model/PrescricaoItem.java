@@ -30,6 +30,10 @@ public class PrescricaoItem {
     @JoinColumn(name = "produto_id", nullable = false)
     private Produto produto;
 
+    /** Retrato do nome: renomear o produto não reescreve uma receita assinada. */
+    @Column(name = "produto_nome", nullable = false, length = 120)
+    private String produtoNome;
+
     @Column(nullable = false)
     private long quantidade;
 
@@ -44,6 +48,7 @@ public class PrescricaoItem {
 
     public PrescricaoItem(Produto produto, long quantidade, String posologia, String numeroNotificacao) {
         this.produto = produto;
+        this.produtoNome = produto.getNome();
         this.quantidade = quantidade;
         this.posologia = posologia;
         this.numeroNotificacao = numeroNotificacao;
@@ -56,6 +61,7 @@ public class PrescricaoItem {
     public Long getId() { return id; }
     public Atendimento getAtendimento() { return atendimento; }
     public Produto getProduto() { return produto; }
+    public String getProdutoNome() { return produtoNome; }
     public long getQuantidade() { return quantidade; }
     public String getPosologia() { return posologia; }
     public String getNumeroNotificacao() { return numeroNotificacao; }

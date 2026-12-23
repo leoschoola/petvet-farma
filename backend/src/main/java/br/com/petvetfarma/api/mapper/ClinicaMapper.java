@@ -40,15 +40,16 @@ public class ClinicaMapper {
 
     public FichaClinicaDTO paraFicha(FichaClinica f) {
         if (f == null) {
-            return new FichaClinicaDTO(null, null, null, null, null, null);
+            return new FichaClinicaDTO(null, null, null, null, null, null, null);
         }
         return new FichaClinicaDTO(f.getAlergias(), f.getProblemasAtivos(), f.getUsoContinuo(), f.getPendencias(),
-                f.getAtualizadoPor().getNome(), f.getAtualizadoEm());
+                f.getAtualizadoPor().getNome(), f.getAtualizadoEm(), f.getVersao());
     }
 
     public AtendimentoResumoDTO paraResumo(Atendimento a) {
         return new AtendimentoResumoDTO(a.getId(), a.getPet().getId(), a.getPet().getNome(), a.getPet().getCliente().getNome(),
-                a.getTipo(), a.getStatus(), a.getVeterinario().getNome(), a.getQueixa(), a.getIniciadoEm(), a.getAssinadoEm());
+                a.getTipo(), a.getStatus(), a.getVeterinario().getNome(), a.getQueixa(), a.getIniciadoEm(), a.getAssinadoEm(),
+                a.getTermo() == null ? null : a.getTermo().getId());
     }
 
     public AtendimentoDTO paraAtendimento(Atendimento a, boolean podeEditar) {
@@ -62,7 +63,7 @@ public class ClinicaMapper {
     }
 
     public PrescricaoDTO paraPrescricao(PrescricaoItem p) {
-        return new PrescricaoDTO(p.getId(), p.getProduto().getId(), p.getProduto().getNome(), p.getProduto().getTipoVenda(),
+        return new PrescricaoDTO(p.getId(), p.getProduto().getId(), p.getProdutoNome(), p.getProduto().getTipoVenda(),
                 p.getProduto().isControlado(), p.getQuantidade(), p.getPosologia(), p.getNumeroNotificacao());
     }
 
@@ -75,9 +76,9 @@ public class ClinicaMapper {
         return new AdendoDTO(a.getId(), a.getTexto(), a.getAutor().getNome(), a.getCrmv(), a.getCriadoEm());
     }
 
-    public VacinaDTO paraVacina(VacinaAplicada v) {
+    public VacinaDTO paraVacina(VacinaAplicada v, boolean vigente, String motivoAnulacao) {
         return new VacinaDTO(v.getId(), v.getTipo(), v.getTipo().getNome(), v.getAplicadaEm(), v.getProximaDose(),
-                v.getLote(), v.isNaLoja(), v.getRegistradoPor().getNome());
+                v.getLote(), v.isNaLoja(), v.getRegistradoPor().getNome(), vigente, motivoAnulacao);
     }
 
     public VacinaProximaDTO paraProxima(VacinaAplicada v, LocalDate hoje) {
@@ -110,7 +111,7 @@ public class ClinicaMapper {
     public ReceitaBalcaoDTO paraReceita(PrescricaoItem p, boolean vendida) {
         Atendimento a = p.getAtendimento();
         return new ReceitaBalcaoDTO(p.getId(), a.getPet().getId(), a.getPet().getNome(), p.getProduto().getId(),
-                p.getProduto().getNome(), p.getProduto().getTipoVenda(), p.getProduto().getPreco(), p.getProduto().isControlado(),
+                p.getProdutoNome(), p.getProduto().getTipoVenda(), p.getProduto().getPreco(), p.getProduto().isControlado(),
                 p.getQuantidade(), p.getPosologia(), p.getNumeroNotificacao(), a.getVeterinario().getNome(),
                 a.getAssinadoEm(), vendida);
     }

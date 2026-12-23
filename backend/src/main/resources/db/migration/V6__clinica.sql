@@ -16,7 +16,9 @@ CREATE TABLE ficha_clinica (
     uso_continuo     VARCHAR(500),
     pendencias       VARCHAR(500),
     atualizado_por   BIGINT        NOT NULL REFERENCES usuario (id),
-    atualizado_em    TIMESTAMP     NOT NULL
+    atualizado_em    TIMESTAMP     NOT NULL,
+    -- Trava otimista: duas telas editando os alertas não apagam a alergia uma da outra.
+    versao           BIGINT        NOT NULL DEFAULT 0
 );
 
 -- Termo de consentimento: assinado ou recusado pelo tutor. Recusa exige duas testemunhas.
@@ -61,6 +63,10 @@ CREATE TABLE atendimento (
     atualizado_em    TIMESTAMP     NOT NULL,
     assinado_em      TIMESTAMP,
     crmv_assinatura  VARCHAR(20),
+    -- Retrato do paciente no momento da assinatura: renomear o cadastro depois não muda o documento.
+    paciente_nome    VARCHAR(80),
+    paciente_descricao VARCHAR(120),
+    tutor_nome       VARCHAR(120),
     versao           BIGINT        NOT NULL DEFAULT 0,
     CONSTRAINT atendimento_tipo_valido CHECK (tipo IN ('CONSULTA', 'RETORNO', 'VACINACAO', 'CIRURGIA', 'EUTANASIA')),
     CONSTRAINT atendimento_status_valido CHECK (status IN ('RASCUNHO', 'ASSINADO')),
@@ -68,12 +74,15 @@ CREATE TABLE atendimento (
     CONSTRAINT atendimento_temperatura CHECK (temperatura IS NULL OR temperatura BETWEEN 30 AND 45),
     -- Assinado = completo: avaliação, plano, próximos passos, quem assinou e quando.
     CONSTRAINT atendimento_assinado_completo CHECK (status = 'RASCUNHO' OR (assinado_em IS NOT NULL
-        AND crmv_assinatura IS NOT NULL AND avaliacao IS NOT NULL AND plano IS NOT NULL AND proximos_passos IS NOT NULL)),
+        AND crmv_assinatura IS NOT NULL AND avaliacao IS NOT NULL AND plano IS NOT NULL AND proximos_passos IS NOT NULL
+        AND paciente_nome IS NOT NULL AND paciente_descricao IS NOT NULL AND tutor_nome IS NOT NULL)),
     -- Cirurgia e eutanásia só com termo (a regra "assinado e do mesmo pet" fica no service).
     CONSTRAINT atendimento_procedimento_com_termo CHECK (tipo NOT IN ('CIRURGIA', 'EUTANASIA')
         OR status = 'RASCUNHO' OR termo_id IS NOT NULL)
 );
 CREATE INDEX atendimento_pet_idx ON atendimento (pet_id, iniciado_em DESC);
+-- Cada termo autoriza um procedimento só: a castração de 2026 não vale para a cirurgia de 2028.
+CREATE UNIQUE INDEX atendimento_termo_unico ON atendimento (termo_id) WHERE termo_id IS NOT NULL;
 CREATE INDEX atendimento_rascunho_idx ON atendimento (veterinario_id) WHERE status = 'RASCUNHO';
 
 -- Prontuário nunca é apagado; depois de assinado, também não muda.
@@ -122,6 +131,7 @@ CREATE TABLE prescricao_item (
     id                 BIGSERIAL    PRIMARY KEY,
     atendimento_id     BIGINT       NOT NULL REFERENCES atendimento (id),
     produto_id         BIGINT       NOT NULL REFERENCES produto (id),
+    produto_nome       VARCHAR(120) NOT NULL, -- retrato: renomear o produto não reescreve a receita
     quantidade         BIGINT       NOT NULL,
     posologia          VARCHAR(300) NOT NULL,
     numero_notificacao VARCHAR(30),
@@ -136,11 +146,13 @@ CREATE TRIGGER prescricao_so_no_rascunho BEFORE INSERT OR UPDATE OR DELETE ON pr
 ALTER TABLE venda_item ADD COLUMN prescricao_item_id BIGINT REFERENCES prescricao_item (id);
 CREATE UNIQUE INDEX venda_item_receita_unica ON venda_item (prescricao_item_id) WHERE prescricao_item_id IS NOT NULL;
 
--- Vacinas. Imutáveis: errou, registra de novo e a anterior fica no histórico.
+-- Vacinas. Imutáveis: errou, anula (com motivo) e registra de novo; a anulada fica no histórico.
 CREATE TABLE vacina_aplicada (
     id             BIGSERIAL    PRIMARY KEY,
     pet_id         BIGINT       NOT NULL REFERENCES pet (id),
     tipo           VARCHAR(15)  NOT NULL,
+    -- Vacinas que se substituem (V8 e V10, V4 e V5) têm o mesmo grupo: uma renova o lembrete da outra.
+    grupo          VARCHAR(25)  NOT NULL,
     aplicada_em    DATE         NOT NULL,
     proxima_dose   DATE,
     lote           VARCHAR(40),
@@ -150,9 +162,18 @@ CREATE TABLE vacina_aplicada (
     CONSTRAINT vacina_tipo_valido CHECK (tipo IN ('V8', 'V10', 'ANTIRRABICA', 'GRIPE_CANINA', 'GIARDIA', 'V4', 'V5', 'FELV')),
     CONSTRAINT vacina_proxima_depois CHECK (proxima_dose IS NULL OR proxima_dose > aplicada_em)
 );
-CREATE INDEX vacina_pet_idx ON vacina_aplicada (pet_id, tipo, aplicada_em DESC);
+CREATE INDEX vacina_pet_idx ON vacina_aplicada (pet_id, grupo, aplicada_em DESC);
 CREATE INDEX vacina_proxima_idx ON vacina_aplicada (proxima_dose);
 CREATE TRIGGER vacina_sem_update_delete BEFORE UPDATE OR DELETE ON vacina_aplicada
+    FOR EACH ROW EXECUTE FUNCTION registro_imutavel();
+
+CREATE TABLE vacina_anulacao (
+    vacina_id   BIGINT       PRIMARY KEY REFERENCES vacina_aplicada (id),
+    motivo      VARCHAR(200) NOT NULL,
+    anulada_por BIGINT       NOT NULL REFERENCES usuario (id),
+    anulada_em  TIMESTAMP    NOT NULL
+);
+CREATE TRIGGER vacina_anulacao_sem_update_delete BEFORE UPDATE OR DELETE ON vacina_anulacao
     FOR EACH ROW EXECUTE FUNCTION registro_imutavel();
 
 -- Exames terceirizados (ultrassom, raio-X). Preço de tabela para o cliente; o custo do parceiro o dono

@@ -110,10 +110,19 @@ export default function Balcao() {
 
   async function adicionarReceita(r: ReceitaBalcao) {
     setErroBusca('');
+    // Cada linha da venda leva uma receita só. Trocar a linha em silêncio perderia o que já estava lá.
+    const naVenda = carrinho.find((l) => l.produto.id === r.produtoId);
+    if (naVenda) {
+      setErroBusca(naVenda.receita
+        ? `${r.produto} já está na venda com outra receita. Finalize esta venda e use a segunda receita na próxima.`
+        : `${r.produto} já está na venda sem a receita. Tire a linha e adicione pela receita.`);
+      return;
+    }
     try {
       const produto = await buscarProduto(r.produtoId);
       const quantidade = produto.tipoVenda === 'GRANEL' ? String(r.quantidade / 1000).replace('.', ',') : String(r.quantidade);
-      setCarrinho((atual) => [...atual.filter((l) => l.produto.id !== produto.id), { produto, quantidade, receitaConferida: true, receita: r }]);
+      setCarrinho((atual) => (atual.some((l) => l.produto.id === produto.id) ? atual
+        : [...atual, { produto, quantidade, receitaConferida: true, receita: r }]));
     } catch (falha) {
       setErroBusca(mensagemDeErro(falha));
     }

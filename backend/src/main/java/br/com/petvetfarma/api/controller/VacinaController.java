@@ -1,5 +1,6 @@
 package br.com.petvetfarma.api.controller;
 
+import br.com.petvetfarma.api.dto.AnularVacinaRequestDTO;
 import br.com.petvetfarma.api.dto.VacinaDTO;
 import br.com.petvetfarma.api.dto.VacinaProximaDTO;
 import br.com.petvetfarma.api.dto.VacinaRequestDTO;
@@ -35,6 +36,13 @@ public class VacinaController {
     @Operation(summary = "Registra uma vacina aplicada")
     public VacinaDTO registrar(@PathVariable Long id, @Valid @RequestBody VacinaRequestDTO dto) {
         return vacinaService.registrar(id, dto);
+    }
+
+    @PostMapping("/vacinas/{id}/anular")
+    @PreAuthorize("hasRole('VETERINARIO')")
+    @Operation(summary = "Anula um registro feito por engano (fica no histórico, sai dos lembretes)")
+    public VacinaDTO anular(@PathVariable Long id, @Valid @RequestBody AnularVacinaRequestDTO dto) {
+        return vacinaService.anular(id, dto);
     }
 
     @GetMapping("/pets/{id}/vacinas")

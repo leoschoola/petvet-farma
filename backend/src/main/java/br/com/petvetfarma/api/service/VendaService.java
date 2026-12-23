@@ -221,6 +221,10 @@ public class VendaService {
             throw new RegraNegocioException("receita com mais de " + ReceitaService.DIAS_VALIDADE_NO_BALCAO
                     + " dias: o pet precisa passar pela veterinária de novo");
         }
+        // O produto pode ter virado controlado depois da receita: sem o número da notificação, não sai.
+        if (p.isControlado() && receita.getNumeroNotificacao() == null) {
+            throw new RegraNegocioException("a receita não tem o número da notificação (MAPA): peça uma nova à veterinária");
+        }
         if (item.quantidade() > receita.getQuantidade()) {
             throw new RegraNegocioException("a receita é de " + quantidadeLegivel(receita.getQuantidade(), p.getTipoVenda())
                     + ": não dá para vender mais que isso");

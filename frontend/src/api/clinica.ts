@@ -24,6 +24,8 @@ export const registrarAdendo = (id: number, texto: string): Promise<Atendimento>
   requisicao(`/atendimentos/${id}/adendos`, json('POST', { texto }));
 export const registrarVacina = (petId: number, pedido: VacinaPedido): Promise<Vacina> =>
   requisicao(`/pets/${petId}/vacinas`, json('POST', pedido));
+export const anularVacina = (vacinaId: number, motivo: string): Promise<Vacina> =>
+  requisicao(`/vacinas/${vacinaId}/anular`, json('POST', { motivo }));
 export const registrarTermo = (petId: number, pedido: TermoPedido): Promise<Termo> =>
   requisicao(`/pets/${petId}/termos`, json('POST', pedido));
 

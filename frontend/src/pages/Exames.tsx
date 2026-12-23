@@ -11,17 +11,20 @@ function Conferir({ exame, parceiros, onConferido }: { exame: ExameDono; parceir
   const [parceiroId, setParceiroId] = useState(exame.parceiroIndicadoId);
   const [custo, setCusto] = useState('');
   const [erro, setErro] = useState('');
+  const [enviando, setEnviando] = useState(false);
   const valor = lerDecimal(custo);
 
   async function enviar(e: FormEvent) {
     e.preventDefault();
     if (!Number.isFinite(valor) || valor < 0) return setErro('Informe quanto o parceiro cobrou.');
     setErro('');
+    setEnviando(true);
     try {
       await conferirExame(exame.id, parceiroId, valor);
       onConferido();
     } catch (falha) {
       setErro(mensagemDeErro(falha));
+      setEnviando(false);
     }
   }
 
@@ -46,7 +49,7 @@ function Conferir({ exame, parceiros, onConferido }: { exame: ExameDono; parceir
         </div>
         {Number.isFinite(valor) && <p className="campo__dica">Margem: {formatarMoeda(exame.valorCobrado - valor)}</p>}
         {erro && <p role="alert" className="alerta">{erro}</p>}
-        <button type="submit" className="botao" style={{ justifySelf: 'start' }}>Conferir</button>
+        <button type="submit" className="botao" style={{ justifySelf: 'start' }} disabled={enviando}>Conferir</button>
       </form>
     </li>
   );

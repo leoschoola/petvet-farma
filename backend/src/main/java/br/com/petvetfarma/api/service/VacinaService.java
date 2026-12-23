@@ -1,13 +1,18 @@
 package br.com.petvetfarma.api.service;
 
+import br.com.petvetfarma.api.dto.AnularVacinaRequestDTO;
 import br.com.petvetfarma.api.dto.VacinaDTO;
 import br.com.petvetfarma.api.dto.VacinaProximaDTO;
 import br.com.petvetfarma.api.dto.VacinaRequestDTO;
+import br.com.petvetfarma.api.exception.ConflitoException;
+import br.com.petvetfarma.api.exception.RecursoNaoEncontradoException;
 import br.com.petvetfarma.api.exception.RegraNegocioException;
 import br.com.petvetfarma.api.mapper.ClinicaMapper;
 import br.com.petvetfarma.api.model.Pet;
+import br.com.petvetfarma.api.model.VacinaAnulacao;
 import br.com.petvetfarma.api.model.VacinaAplicada;
 import br.com.petvetfarma.api.repository.UsuarioRepository;
+import br.com.petvetfarma.api.repository.VacinaAnulacaoRepository;
 import br.com.petvetfarma.api.repository.VacinaRepository;
 import br.com.petvetfarma.api.security.UsuarioLogadoService;
 import org.springframework.stereotype.Service;
@@ -25,6 +30,8 @@ public class VacinaService {
     static final int DIAS_MAXIMOS_LEMBRETE = 90;
 
     private final VacinaRepository vacinaRepository;
+    private final VacinaAnulacaoRepository anulacaoRepository;
+    private final CarteiraDeVacinas carteiraDeVacinas;
     private final ClinicaService clinicaService;
     private final ClienteService clienteService;
     private final UsuarioRepository usuarioRepository;
@@ -32,10 +39,13 @@ public class VacinaService {
     private final ClinicaMapper mapper;
     private final Clock relogio;
 
-    public VacinaService(VacinaRepository vacinaRepository, ClinicaService clinicaService, ClienteService clienteService,
+    public VacinaService(VacinaRepository vacinaRepository, VacinaAnulacaoRepository anulacaoRepository,
+                         CarteiraDeVacinas carteiraDeVacinas, ClinicaService clinicaService, ClienteService clienteService,
                          UsuarioRepository usuarioRepository, UsuarioLogadoService usuarioLogadoService,
                          ClinicaMapper mapper, Clock relogio) {
         this.vacinaRepository = vacinaRepository;
+        this.anulacaoRepository = anulacaoRepository;
+        this.carteiraDeVacinas = carteiraDeVacinas;
         this.clinicaService = clinicaService;
         this.clienteService = clienteService;
         this.usuarioRepository = usuarioRepository;
@@ -46,7 +56,7 @@ public class VacinaService {
 
     @Transactional
     public VacinaDTO registrar(Long petId, VacinaRequestDTO dto) {
-        Pet pet = clinicaService.buscarPet(petId);
+        Pet pet = clinicaService.buscarPetAtivo(petId);
         LocalDate hoje = LocalDate.now(relogio);
         if (!dto.tipo().serve(pet.getEspecie())) {
             throw new RegraNegocioException("a vacina " + dto.tipo().getNome() + " não é para "
@@ -67,7 +77,21 @@ public class VacinaService {
         VacinaAplicada v = new VacinaAplicada(pet, dto.tipo(), dto.aplicadaEm(), proxima, lote,
                 !Boolean.FALSE.equals(dto.naLoja()), usuarioRepository.getReferenceById(usuarioLogadoService.atual().id()),
                 LocalDateTime.now(relogio));
-        return mapper.paraVacina(vacinaRepository.save(v));
+        Long id = vacinaRepository.save(v).getId();
+        return carteiraDeVacinas.doPet(petId, true).stream().filter(x -> x.id().equals(id)).findFirst().orElseThrow();
+    }
+
+    /** Vacina não se edita nem se apaga: o registro errado é anulado, com motivo, e o certo entra como novo. */
+    @Transactional
+    public VacinaDTO anular(Long vacinaId, AnularVacinaRequestDTO dto) {
+        VacinaAplicada v = vacinaRepository.findById(vacinaId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("vacina não encontrada"));
+        if (anulacaoRepository.existsById(vacinaId)) {
+            throw new ConflitoException("este registro já foi anulado");
+        }
+        VacinaAnulacao a = anulacaoRepository.saveAndFlush(new VacinaAnulacao(vacinaId, dto.motivo().trim(),
+                usuarioRepository.getReferenceById(usuarioLogadoService.atual().id()), LocalDateTime.now(relogio)));
+        return mapper.paraVacina(v, false, a.getMotivo());
     }
 
     /** Tutor vê só os próprios pets; a equipe vê qualquer um (a regra de posse é a do cliente). */
@@ -75,7 +99,7 @@ public class VacinaService {
     public List<VacinaDTO> carteira(Long petId) {
         Pet pet = clinicaService.buscarPet(petId);
         clienteService.buscarComPermissao(pet.getCliente().getId());
-        return vacinaRepository.findByPetIdOrderByAplicadaEmDescIdDesc(petId).stream().map(mapper::paraVacina).toList();
+        return carteiraDeVacinas.doPet(petId, false);
     }
 
     @Transactional(readOnly = true)

@@ -218,8 +218,14 @@ export async function rotearCatalogo(db: EstoqueDb, metodo: string, caminho: str
       }
       if (corpo.tipoVenda !== p.tipoVenda) throw f.erro(422, 'o tipo de venda não muda depois do cadastro, crie outro produto');
       if (!CATEGORIAS.some((c) => c.id === corpo.categoriaId)) throw f.erro(422, 'categoria não encontrada');
-      regraControlado(corpo, f);
-      Object.assign(p, dadosProduto(corpo), { ativo: typeof corpo.ativo === 'boolean' ? corpo.ativo : p.ativo });
+      // Ausente no JSON = mantém como está; tirar da lista de controlados é só do dono.
+      const controlado = typeof corpo.controlado === 'boolean' ? corpo.controlado : p.controlado;
+      if (p.controlado && !controlado && f.quem?.perfil !== 'DONO') {
+        throw f.erro(403, 'só o dono pode tirar um remédio da lista de controlados');
+      }
+      const novoCorpo = { ...corpo, controlado };
+      regraControlado(novoCorpo, f);
+      Object.assign(p, dadosProduto(novoCorpo), { ativo: typeof corpo.ativo === 'boolean' ? corpo.ativo : p.ativo });
       f.salvar();
       return f.json(200, produtoDto(db, p, ehEquipe));
     }

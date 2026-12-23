@@ -482,6 +482,8 @@ export interface FichaClinicaPedido {
   problemasAtivos: string | null;
   usoContinuo: string | null;
   pendencias: string | null;
+  /** Trava otimista: a versão que a tela leu (null = pet ainda sem ficha). */
+  versao: number | null;
 }
 
 export interface FichaClinica extends FichaClinicaPedido {
@@ -500,6 +502,8 @@ export interface AtendimentoResumo {
   queixa: string | null;
   iniciadoEm: string;
   assinadoEm: string | null;
+  /** Termo já usado neste atendimento: cada termo serve para um procedimento só. */
+  termoId: number | null;
 }
 
 export interface Vacina {
@@ -511,6 +515,10 @@ export interface Vacina {
   lote: string | null;
   naLoja: boolean;
   registradoPor: string;
+  /** Dose que ainda gera lembrete: a mais recente do grupo, sem contar as anuladas. */
+  vigente: boolean;
+  /** Preenchido quando o registro foi anulado (só a veterinária vê). */
+  motivoAnulacao: string | null;
 }
 
 export interface VacinaPedido {
@@ -703,14 +711,14 @@ export const NOME_TERMO: Record<TipoTermo, string> = {
   EUTANASIA: 'Eutanásia',
 };
 
-/** Mesmas vacinas, nomes, espécies e intervalo do enum TipoVacina da API. */
-export const VACINAS: Record<TipoVacina, { nome: string; especies: Especie[]; intervaloDias: number }> = {
-  V8: { nome: 'V8 (polivalente)', especies: ['CAO'], intervaloDias: 365 },
-  V10: { nome: 'V10 (polivalente)', especies: ['CAO'], intervaloDias: 365 },
-  ANTIRRABICA: { nome: 'Antirrábica', especies: ['CAO', 'GATO'], intervaloDias: 365 },
-  GRIPE_CANINA: { nome: 'Gripe canina', especies: ['CAO'], intervaloDias: 365 },
-  GIARDIA: { nome: 'Giárdia', especies: ['CAO'], intervaloDias: 365 },
-  V4: { nome: 'V4 (felina)', especies: ['GATO'], intervaloDias: 365 },
-  V5: { nome: 'V5 (felina)', especies: ['GATO'], intervaloDias: 365 },
-  FELV: { nome: 'FeLV (leucemia felina)', especies: ['GATO'], intervaloDias: 365 },
+/** Mesmas vacinas, nomes, grupos, espécies e intervalo do enum TipoVacina da API. */
+export const VACINAS: Record<TipoVacina, { nome: string; grupo: string; especies: Especie[]; intervaloDias: number }> = {
+  V8: { nome: 'V8 (polivalente)', grupo: 'POLIVALENTE_CANINA', especies: ['CAO'], intervaloDias: 365 },
+  V10: { nome: 'V10 (polivalente)', grupo: 'POLIVALENTE_CANINA', especies: ['CAO'], intervaloDias: 365 },
+  ANTIRRABICA: { nome: 'Antirrábica', grupo: 'ANTIRRABICA', especies: ['CAO', 'GATO'], intervaloDias: 365 },
+  GRIPE_CANINA: { nome: 'Gripe canina', grupo: 'GRIPE_CANINA', especies: ['CAO'], intervaloDias: 365 },
+  GIARDIA: { nome: 'Giárdia', grupo: 'GIARDIA', especies: ['CAO'], intervaloDias: 365 },
+  V4: { nome: 'V4 (felina)', grupo: 'POLIVALENTE_FELINA', especies: ['GATO'], intervaloDias: 365 },
+  V5: { nome: 'V5 (felina)', grupo: 'POLIVALENTE_FELINA', especies: ['GATO'], intervaloDias: 365 },
+  FELV: { nome: 'FeLV (leucemia felina)', grupo: 'FELV', especies: ['GATO'], intervaloDias: 365 },
 };

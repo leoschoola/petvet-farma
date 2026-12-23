@@ -45,7 +45,8 @@ export default function AtendimentoPagina() {
           <p className="pagina__sub" style={{ marginBottom: 0 }}>{formatarDia(atendimento.iniciadoEm)} · tutor {atendimento.pet.tutor}</p>
           <AlertasPet petId={atendimento.pet.id} alertas={ficha.alertas} />
           {atendimento.podeEditar
-            ? <EditorAtendimento key={atendimento.id} atendimento={atendimento} termos={ficha.termos} onMudou={setAtendimento} onRecarregar={recarregar} />
+            ? <EditorAtendimento key={atendimento.id} atendimento={atendimento} termos={ficha.termos}
+                termosUsados={ficha.atendimentos.filter((x) => x.id !== atendimento.id).map((x) => x.termoId)} onMudou={setAtendimento} onRecarregar={recarregar} />
             : <LeituraAtendimento atendimento={atendimento} onMudou={setAtendimento} />}
         </>
       )}

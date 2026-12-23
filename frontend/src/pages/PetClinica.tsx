@@ -2,8 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { abrirAtendimento, baixarTermo, buscarFicha } from '../api/clinica';
 import { mensagemDeErro } from '../api/config';
-import { NOME_ATENDIMENTO, NOME_TERMO, type FichaPet, type TipoAtendimento } from '../api/tipos';
+import { NOME_ATENDIMENTO, NOME_TERMO, type FichaPet, type TipoAtendimento, type Vacina } from '../api/tipos';
 import AlertasPet from '../components/Clinica/AlertasPet';
+import FormAnularVacina from '../components/Clinica/FormAnularVacina';
 import FormTermo from '../components/Clinica/FormTermo';
 import FormVacina from '../components/Clinica/FormVacina';
 import ListaVacinas from '../components/Clinica/ListaVacinas';
@@ -18,6 +19,7 @@ export default function PetClinica() {
   const [tipo, setTipo] = useState<TipoAtendimento>('CONSULTA');
   const [abrindo, setAbrindo] = useState(false);
   const [modal, setModal] = useState<'vacina' | 'termo' | null>(null);
+  const [anulando, setAnulando] = useState<Vacina | null>(null);
 
   const carregar = useCallback(() => {
     buscarFicha(id).then(setFicha).catch((e) => setErro(mensagemDeErro(e)));
@@ -37,6 +39,7 @@ export default function PetClinica() {
 
   const salvo = () => {
     setModal(null);
+    setAnulando(null);
     carregar();
   };
 
@@ -86,7 +89,7 @@ export default function PetClinica() {
               <h2>Vacinas</h2>
               <button type="button" className="botao botao--contorno" onClick={() => setModal('vacina')}>Registrar vacina</button>
             </div>
-            <ListaVacinas vacinas={ficha.vacinas} />
+            <ListaVacinas vacinas={ficha.vacinas} onAnular={setAnulando} />
           </div>
 
           <div className="secao">
@@ -112,6 +115,9 @@ export default function PetClinica() {
 
           <Modal titulo="Registrar vacina" aberto={modal === 'vacina'} onFechar={() => setModal(null)}>
             <FormVacina petId={id} especie={ficha.pet.especie} onSalvo={salvo} />
+          </Modal>
+          <Modal titulo="Anular vacina" aberto={anulando !== null} onFechar={() => setAnulando(null)}>
+            {anulando && <FormAnularVacina vacina={anulando} onSalvo={salvo} />}
           </Modal>
           <Modal titulo="Novo termo" aberto={modal === 'termo'} onFechar={() => setModal(null)}>
             <FormTermo petId={id} tutor={ficha.pet.tutor} onSalvo={salvo} />

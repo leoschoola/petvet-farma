@@ -22,6 +22,7 @@ export default function AlertasPet({ petId, alertas, onSalvo }: Props) {
   const [editando, setEditando] = useState(false);
   const [form, setForm] = useState<Record<string, string>>({});
   const [erro, setErro] = useState('');
+  const [salvando, setSalvando] = useState(false);
 
   function editar() {
     setForm(Object.fromEntries(CAMPOS.map(([c]) => [c, alertas[c] ?? ''])));
@@ -31,15 +32,18 @@ export default function AlertasPet({ petId, alertas, onSalvo }: Props) {
   async function enviar(e: FormEvent) {
     e.preventDefault();
     setErro('');
+    setSalvando(true);
     try {
       const nova = await salvarFicha(petId, {
         alergias: form.alergias || null, problemasAtivos: form.problemasAtivos || null, usoContinuo: form.usoContinuo || null,
-        pendencias: form.pendencias || null,
+        pendencias: form.pendencias || null, versao: alertas.versao,
       });
       onSalvo?.(nova);
       setEditando(false);
     } catch (falha) {
       setErro(mensagemDeErro(falha));
+    } finally {
+      setSalvando(false);
     }
   }
 
@@ -55,7 +59,7 @@ export default function AlertasPet({ petId, alertas, onSalvo }: Props) {
         ))}
         {erro && <p role="alert" className="alerta">{erro}</p>}
         <div style={{ display: 'flex', gap: 8 }}>
-          <button type="submit" className="botao">Salvar alertas</button>
+          <button type="submit" className="botao" disabled={salvando}>Salvar alertas</button>
           <button type="button" className="botao botao--texto" onClick={() => setEditando(false)}>Cancelar</button>
         </div>
       </form>

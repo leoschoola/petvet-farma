@@ -28,13 +28,13 @@ FROM pet p JOIN cliente c ON c.id = p.cliente_id JOIN usuario u ON u.email = 'pa
 WHERE c.cpf = '12345678909' AND p.nome = 'Thor'
 ON CONFLICT (pet_id) DO NOTHING;
 
-INSERT INTO vacina_aplicada (pet_id, tipo, aplicada_em, proxima_dose, lote, na_loja, registrado_por, registrado_em)
-SELECT p.id, v.tipo, v.aplicada, v.proxima, v.lote, TRUE, u.id, NOW()
+INSERT INTO vacina_aplicada (pet_id, tipo, grupo, aplicada_em, proxima_dose, lote, na_loja, registrado_por, registrado_em)
+SELECT p.id, v.tipo, v.grupo, v.aplicada, v.proxima, v.lote, TRUE, u.id, NOW()
 FROM (VALUES
-    ('Thor', 'V10', CURRENT_DATE - 350, CURRENT_DATE + 15, 'V10-88'),
-    ('Thor', 'ANTIRRABICA', CURRENT_DATE - 375, CURRENT_DATE - 10, 'AR-31'),
-    ('Mia', 'V4', CURRENT_DATE - 100, CURRENT_DATE + 265, 'V4-07')
-) AS v(pet, tipo, aplicada, proxima, lote)
+    ('Thor', 'V10', 'POLIVALENTE_CANINA', CURRENT_DATE - 350, CURRENT_DATE + 15, 'V10-88'),
+    ('Thor', 'ANTIRRABICA', 'ANTIRRABICA', CURRENT_DATE - 375, CURRENT_DATE - 10, 'AR-31'),
+    ('Mia', 'V4', 'POLIVALENTE_FELINA', CURRENT_DATE - 100, CURRENT_DATE + 265, 'V4-07')
+) AS v(pet, tipo, grupo, aplicada, proxima, lote)
 JOIN pet p ON p.nome = v.pet
 JOIN cliente c ON c.id = p.cliente_id AND c.cpf = '12345678909'
 JOIN usuario u ON u.email = 'paula@petvetfarma.dev'
@@ -60,9 +60,10 @@ BEGIN
             'Crise de dor por displasia de quadril leve.', 'Repouso por 10 dias e antibiótico para a ferida da pata.',
             'Reavaliar em 15 dias; se ainda mancar, pedir raio-X.', NOW() - INTERVAL '3 days', NOW() - INTERVAL '3 days')
     RETURNING id INTO v_atendimento;
-    INSERT INTO prescricao_item (atendimento_id, produto_id, quantidade, posologia)
-    SELECT v_atendimento, id, 1, '1 comprimido a cada 12 horas por 7 dias' FROM produto WHERE nome = 'Amoxicilina veterinária 250 mg';
+    INSERT INTO prescricao_item (atendimento_id, produto_id, produto_nome, quantidade, posologia)
+    SELECT v_atendimento, id, nome, 1, '1 comprimido a cada 12 horas por 7 dias' FROM produto WHERE nome = 'Amoxicilina veterinária 250 mg';
     UPDATE atendimento SET status = 'ASSINADO', assinado_em = iniciado_em + INTERVAL '35 minutes',
-                           crmv_assinatura = 'CRMV-SP 00000', versao = 1
+                           crmv_assinatura = 'CRMV-SP 00000', versao = 1,
+                           paciente_nome = 'Thor', paciente_descricao = 'cão, Labrador Retriever', tutor_nome = 'Ana Souza'
     WHERE id = v_atendimento;
 END $$;

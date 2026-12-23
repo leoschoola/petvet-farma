@@ -3,6 +3,7 @@ package br.com.petvetfarma.api.model;
 import br.com.petvetfarma.api.exception.RegraNegocioException;
 import org.junit.jupiter.api.Test;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -14,8 +15,14 @@ class AtendimentoTest {
 
     private static final LocalDateTime AGORA = LocalDateTime.of(2026, 12, 23, 10, 0);
 
+    private static Pet pet() {
+        Cliente tutor = new Cliente("Ana", "12345678909", "11900000000", null,
+                new Cliente.Endereco("05815000", "Rua A", "1", null, "Bairro", "São Paulo", "SP"));
+        return new Pet(tutor, "Thor", new Raca(1L, Especie.CAO, "Beagle"), Sexo.MACHO, LocalDate.of(2020, 1, 1), true);
+    }
+
     private static Atendimento rascunho(String avaliacao, String plano, String proximos) {
-        Atendimento a = new Atendimento(null, null, TipoAtendimento.CONSULTA, AGORA);
+        Atendimento a = new Atendimento(pet(), null, TipoAtendimento.CONSULTA, AGORA);
         a.preencher("queixa", null, null, null, null, avaliacao, plano, proximos, null, AGORA);
         return a;
     }
@@ -35,6 +42,8 @@ class AtendimentoTest {
         assertThat(a.getStatus()).isEqualTo(StatusAtendimento.ASSINADO);
         assertThat(a.getCrmvAssinatura()).isEqualTo("CRMV-SP 1");
         assertThat(a.getAssinadoEm()).isEqualTo(AGORA.plusMinutes(30));
+        assertThat(a.getPacienteNome() + ", " + a.getPacienteDescricao() + ", " + a.getTutorNome())
+                .isEqualTo("Thor, cão, Beagle, Ana");
         String erro = "prontuário assinado não muda: registre um adendo";
         assertThatThrownBy(() -> a.preencher("outra", null, null, null, null, null, null, null, null, AGORA)).hasMessage(erro);
         assertThatThrownBy(() -> a.trocarPrescricoes(List.of())).hasMessage(erro);

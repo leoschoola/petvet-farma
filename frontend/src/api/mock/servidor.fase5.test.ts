@@ -65,6 +65,9 @@ describe('servidor mock: clínica da Fase 5 igual à API', () => {
     const { id: termoId } = await (await post(`/pets/${THOR}/termos`, termo, paula)).json();
     await put(`/atendimentos/${id}`, { versao: 1, ...SOAP, termoId }, paula);
     expect((await post(`/atendimentos/${id}/assinar`, { versao: 2 }, paula)).status).toBe(200);
+    const outra = await abrir('CIRURGIA');
+    expect(await mensagem(await put(`/atendimentos/${outra}`, { versao: 0, ...SOAP, termoId }, paula)))
+      .toBe('este termo já foi usado em outro atendimento: registre um novo');
   });
 
   it('vacina valida espécie e só a dose mais recente gera lembrete', async () => {
@@ -73,6 +76,17 @@ describe('servidor mock: clínica da Fase 5 igual à API', () => {
     expect(antes.map((v: { tipo: string; atrasada: boolean }) => [v.tipo, v.atrasada])).toEqual([['ANTIRRABICA', true], ['V10', false]]);
     const nova = await (await post(`/pets/${THOR}/vacinas`, { tipo: 'V10', aplicadaEm: dia(0) }, paula)).json();
     expect(nova.proximaDose).toBe(dia(365));
+    expect(await (await get('/vacinas/proximas?dias=30', bruno)).json()).toHaveLength(1);
+
+    // Anulada: a dose anterior volta a valer, e o tutor não vê o registro errado.
+    const url = `/vacinas/${nova.id}/anular`;
+    expect((await post(url, { motivo: 'engano' }, bruno)).status).toBe(403);
+    expect((await (await post(url, { motivo: 'era outro pet' }, paula)).json()).motivoAnulacao).toBe('era outro pet');
+    expect((await post(url, { motivo: 'de novo' }, paula)).status).toBe(409);
+    expect(await (await get('/vacinas/proximas?dias=30', bruno)).json()).toHaveLength(2);
+    expect(await (await get(`/pets/${THOR}/vacinas`, ana)).json()).toHaveLength(2);
+    // V8 renova o lembrete da V10: são do mesmo grupo.
+    await post(`/pets/${THOR}/vacinas`, { tipo: 'V8', aplicadaEm: dia(0) }, paula);
     expect(await (await get('/vacinas/proximas?dias=30', bruno)).json()).toHaveLength(1);
   });
 
@@ -106,6 +120,21 @@ describe('servidor mock: clínica da Fase 5 igual à API', () => {
     expect(await mensagem(await venda(2, { prescricaoItemId: item.prescricaoItemId }))).toContain('outro cliente');
     expect((await venda(1, { prescricaoItemId: item.prescricaoItemId })).status).toBe(201);
     expect((await venda(1, { prescricaoItemId: item.prescricaoItemId })).status).toBe(409);
+  });
+
+  it('alertas salvos por outra tela não são apagados', async () => {
+    const url = `/pets/${THOR}/ficha-clinica`;
+    const salva = await (await put(url, { alergias: 'dipirona e látex', versao: 0 }, paula)).json();
+    expect(salva.versao).toBe(1);
+    expect((await put(url, { pendencias: 'raio-X', versao: 0 }, paula)).status).toBe(409);
+  });
+
+  it('só o dono tira um produto dos controlados', async () => {
+    const p = await (await get(`/produtos/${TRAMADOL}`, dono)).json();
+    const corpo = { nome: p.nome, categoriaId: p.categoria.id, tipoVenda: p.tipoVenda, preco: p.preco, exigeReceita: true, controlaValidade: true };
+    expect((await put(`/produtos/${TRAMADOL}`, { ...corpo, controlado: false }, bruno)).status).toBe(403);
+    expect((await (await put(`/produtos/${TRAMADOL}`, corpo, bruno)).json()).controlado).toBe(true);
+    expect((await (await put(`/produtos/${TRAMADOL}`, { ...corpo, controlado: false }, dono)).json()).controlado).toBe(false);
   });
 
   it('documentos saem em PDF com a tabela de posições correta', async () => {

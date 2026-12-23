@@ -6,8 +6,10 @@ const LARGURA = 90;
 const LINHAS_POR_PAGINA = 52;
 
 /** WinAnsi (Windows-1252) cobre o português; travessão e marcador ficam fora do Latin-1, o resto que não couber vira "?". */
+/** A fonte da API desenha estes três; a da demonstração não, então viram o equivalente em texto. */
+const TROCAS: Record<string, string> = { '≤': '<=', '≥': '>=', '→': '->' };
 const ESPECIAIS: Record<string, number> = { '—': 0x97, '–': 0x96, '•': 0x95, '…': 0x85 };
-const paraWinAnsi = (t: string) => Array.from(t, (c) => {
+const paraWinAnsi = (t: string) => Array.from(t.replace(/[≤≥→]/g, (c) => TROCAS[c]), (c) => {
   const codigo = c.codePointAt(0) as number;
   return String.fromCharCode(codigo <= 0xff ? codigo : ESPECIAIS[c] ?? 0x3f);
 }).join('');

@@ -34,6 +34,10 @@ public class VacinaAplicada {
     @Column(nullable = false, length = 15)
     private TipoVacina tipo;
 
+    /** Cópia de {@link TipoVacina#getGrupo()}, para a consulta de lembretes comparar no banco. */
+    @Column(nullable = false, length = 25)
+    private String grupo;
+
     @Column(name = "aplicada_em", nullable = false)
     private LocalDate aplicadaEm;
 
@@ -60,6 +64,7 @@ public class VacinaAplicada {
                           boolean naLoja, Usuario registradoPor, LocalDateTime agora) {
         this.pet = pet;
         this.tipo = tipo;
+        this.grupo = tipo.getGrupo();
         this.aplicadaEm = aplicadaEm;
         this.proximaDose = proximaDose;
         this.lote = lote;

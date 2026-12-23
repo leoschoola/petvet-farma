@@ -1,16 +1,18 @@
 import { useState, type FormEvent } from 'react';
 import { baixarTermoEmBranco, registrarTermo } from '../../api/clinica';
 import { mensagemDeErro } from '../../api/config';
-import { NOME_TERMO, type StatusTermo, type TipoTermo } from '../../api/tipos';
+import { NOME_TERMO, type StatusTermo, type Termo, type TipoTermo } from '../../api/tipos';
 
 interface Props {
   petId: number;
   tutor: string;
-  onSalvo: () => void;
+  /** Aberto de dentro de uma cirurgia, já vem no tipo certo. */
+  tipoInicial?: TipoTermo;
+  onSalvo: (termo: Termo) => void;
 }
 
-export default function FormTermo({ petId, tutor, onSalvo }: Props) {
-  const [tipo, setTipo] = useState<TipoTermo>('CIRURGIA');
+export default function FormTermo({ petId, tutor, tipoInicial = 'CIRURGIA', onSalvo }: Props) {
+  const [tipo, setTipo] = useState<TipoTermo>(tipoInicial);
   const [procedimento, setProcedimento] = useState('');
   const [riscos, setRiscos] = useState('');
   const [status, setStatus] = useState<StatusTermo>('ASSINADO');
@@ -25,9 +27,9 @@ export default function FormTermo({ petId, tutor, onSalvo }: Props) {
     setErro('');
     setSalvando(true);
     try {
-      await registrarTermo(petId, { tipo, procedimento, riscos, status, responsavelNome,
+      const termo = await registrarTermo(petId, { tipo, procedimento, riscos, status, responsavelNome,
         testemunha1: testemunha1.trim() || null, testemunha2: testemunha2.trim() || null });
-      onSalvo();
+      onSalvo(termo);
     } catch (falha) {
       setErro(mensagemDeErro(falha));
     } finally {

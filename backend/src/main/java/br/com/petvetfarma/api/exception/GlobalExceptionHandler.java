@@ -200,8 +200,8 @@ public class GlobalExceptionHandler {
     // Exceções de negócio são esperadas: WARN sem stack trace. As mensagens contêm
     // apenas ids e regras, nunca dados pessoais (LGPD).
     private void logarExcecaoDeNegocio(RuntimeException exception, HttpServletRequest request) {
-        log.warn("{} em {} {}: {}", exception.getClass().getSimpleName(),
-                request.getMethod(), request.getRequestURI(), exception.getMessage());
+        // Sem a mensagem: ela pode citar o remédio receitado, e com o id da URL viraria dado clínico no log.
+        log.warn("{} em {} {}", exception.getClass().getSimpleName(), request.getMethod(), request.getRequestURI());
     }
 
     private ResponseEntity<ErrorResponse> responder(HttpStatusCode status, String mensagem, HttpServletRequest request) {

@@ -199,7 +199,11 @@ test.describe('Receita da veterinária no balcão', () => {
     };
     await escolherAna();
     const receitas = page.getByRole('region', { name: 'Receitas da veterinária' });
-    await receitas.getByRole('listitem').filter({ hasText: notificacao }).getByRole('button').click();
+    const usarReceita = () => receitas.getByRole('listitem').filter({ hasText: notificacao }).getByRole('button').click();
+    await usarReceita();
+    await expect(page.getByRole('alert').filter({ hasText: /tire a linha/i })).toBeVisible();
+    await page.getByRole('list', { name: 'Itens da venda' }).getByRole('button', { name: /Tirar|Remover/ }).click();
+    await usarReceita();
     await expect(page.getByRole('list', { name: 'Itens da venda' })).toContainText('Receita de Dra. Paula Reis para Mia');
     await page.getByRole('button', { name: 'Finalizar venda' }).click();
     await page.getByRole('dialog', { name: 'Venda registrada' }).getByRole('button', { name: 'Nova venda' }).click();

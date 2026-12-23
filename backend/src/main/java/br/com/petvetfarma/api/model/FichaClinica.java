@@ -7,6 +7,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 
 import java.time.LocalDateTime;
 
@@ -41,6 +42,11 @@ public class FichaClinica {
     @Column(name = "atualizado_em", nullable = false)
     private LocalDateTime atualizadoEm;
 
+    /** Nula até o primeiro salvamento: é assim que o Spring Data sabe que a ficha é nova. */
+    @Version
+    @Column(nullable = false)
+    private Long versao;
+
     protected FichaClinica() {
     }
 
@@ -58,6 +64,7 @@ public class FichaClinica {
         this.atualizadoEm = agora;
     }
 
+    public Long getVersao() { return versao; }
     public Long getPetId() { return petId; }
     public String getAlergias() { return alergias; }
     public String getProblemasAtivos() { return problemasAtivos; }

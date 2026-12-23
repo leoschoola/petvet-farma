@@ -154,6 +154,14 @@ class ClinicaIntegracaoTest extends IntegracaoBase {
         mockMvc.perform(put("/pets/" + petId + "/ficha-clinica").header("Authorization", bearer(vet))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"alergias\":\"dipirona\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.alergias").value("dipirona"));
+        // Outra tela, que abriu a ficha antes da alergia, não apaga a alergia.
+        mockMvc.perform(put("/pets/" + petId + "/ficha-clinica").header("Authorization", bearer(vet))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"pendencias\":\"raio-X\"}"))
+                .andExpect(status().isConflict());
+        mockMvc.perform(put("/pets/" + petId + "/ficha-clinica").header("Authorization", bearer(vet))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"alergias\":\"dipirona\",\"pendencias\":\"raio-X\",\"versao\":0}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.versao").value(1));
         ler(vet, "/pets/" + petId + "/ficha").andExpect(status().isOk())
                 .andExpect(jsonPath("$.alertas.alergias").value("dipirona"))
                 .andExpect(jsonPath("$.pet.id").value(petId));
@@ -184,6 +192,11 @@ class ClinicaIntegracaoTest extends IntegracaoBase {
         long assinado = id(postar(vet, "/pets/" + petId + "/termos", termo("CIRURGIA", "ASSINADO", "")));
         salvar(vet, id, 2, SOAP + ",\"termoId\":" + assinado).andExpect(status().isOk());
         assinar(vet, id, 3).andExpect(status().isOk());
+
+        // O mesmo termo não autoriza uma segunda cirurgia.
+        long outra = abrir(petId, "CIRURGIA");
+        salvar(vet, outra, 0, SOAP + ",\"termoId\":" + assinado).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.mensagem").value("este termo já foi usado em outro atendimento: registre um novo"));
         ler(vet, "/termos?busca=" + tutor.getCpf()).andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(3)));
         ler(funcionario, "/termos").andExpect(status().isForbidden());
     }
@@ -207,6 +220,45 @@ class ClinicaIntegracaoTest extends IntegracaoBase {
         ler(tutor.getUsuario(), "/pets/" + petId + "/vacinas").andExpect(jsonPath("$", hasSize(2)));
         ler(funcionario, "/vacinas/proximas?dias=500").andExpect(status().isUnprocessableContent());
         ler(tutor.getUsuario(), "/vacinas/proximas").andExpect(status().isForbidden());
+    }
+
+    @Test
+    void vacinaErradaEAnuladaEV10RenovaAV8() throws Exception {
+        LocalDate hoje = LocalDate.now();
+        postar(vet, "/pets/" + petId + "/vacinas", vacina("V8", hoje.minusDays(360), null)).andExpect(status().isCreated());
+        assertThat(lembretes()).isEqualTo(1);
+        long v10 = id(postar(vet, "/pets/" + petId + "/vacinas", vacina("V10", hoje, null)).andExpect(jsonPath("$.vigente").value(true)));
+        assertThat(lembretes()).isZero();
+
+        String url = "/vacinas/" + v10 + "/anular";
+        postar(funcionario, url, "{\"motivo\":\"engano\"}").andExpect(status().isForbidden());
+        postar(vet, url, "{\"motivo\":\" \"}").andExpect(status().isBadRequest());
+        postar(vet, url, "{\"motivo\":\"era outro pet\"}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.motivoAnulacao").value("era outro pet"));
+        postar(vet, url, "{\"motivo\":\"de novo\"}").andExpect(status().isConflict());
+        assertThat(lembretes()).isEqualTo(1); // a V8 volta a valer
+        ler(tutor.getUsuario(), "/pets/" + petId + "/vacinas").andExpect(jsonPath("$", hasSize(1)));
+        ler(vet, "/pets/" + petId + "/ficha").andExpect(jsonPath("$.vacinas", hasSize(2)));
+    }
+
+    @Test
+    void petDesativadoMantemOProntuarioERascunhoAindaEAssinado() throws Exception {
+        long id = abrir(petId, "CONSULTA");
+        salvar(vet, id, 0, SOAP).andExpect(status().isOk());
+        jdbc.update("update pet set ativo = false where id = ?", petId);
+        ler(vet, "/pets/" + petId + "/ficha").andExpect(status().isOk());
+        assinar(vet, id, 1).andExpect(status().isOk());
+        ler(tutor.getUsuario(), "/pets/" + petId + "/prontuario").andExpect(jsonPath("$", hasSize(1)));
+        postar(vet, "/pets/" + petId + "/atendimentos", "{\"tipo\":\"CONSULTA\"}").andExpect(status().isUnprocessableContent());
+    }
+
+    @Test
+    void renomearProdutoNaoMudaAReceitaAssinada() throws Exception {
+        long produto = produto(true, false);
+        long id = assinado(petId, SOAP + receita(produto, 1, null));
+        String antes = JsonPath.read(ler(vet, "/atendimentos/" + id).andReturn().getResponse().getContentAsString(), "$.prescricoes[0].produto");
+        jdbc.update("update produto set nome = 'Outro nome 50 mg' where id = ?", produto);
+        ler(vet, "/atendimentos/" + id).andExpect(jsonPath("$.prescricoes[0].produto").value(antes));
     }
 
     private int lembretes() throws Exception {
@@ -282,6 +334,38 @@ class ClinicaIntegracaoTest extends IntegracaoBase {
                 .andReturn().getResponse().getStatus());
         assertThat(status).containsOnlyOnce(201).containsOnly(201, 409);
         ler(funcionario, "/clientes/" + tutor.getId() + "/receitas").andExpect(jsonPath("$[0].vendida").value(true));
+    }
+
+    @Test
+    void receitaAntigaSemNotificacaoNaoServeSeOProdutoVirouControlado() throws Exception {
+        long produto = produto(true, false);
+        postar(funcionario, "/estoque/entradas", "{\"produtoId\":" + produto + ",\"quantidade\":5}").andExpect(status().isCreated());
+        abrirCaixa();
+        assinado(petId, SOAP + receita(produto, 1, null));
+        jdbc.update("update produto set controlado = true where id = ?", produto);
+        String json = ler(funcionario, "/clientes/" + tutor.getId() + "/receitas").andReturn().getResponse().getContentAsString();
+        long receita = ((Number) JsonPath.read(json, "$[0].prescricaoItemId")).longValue();
+        vender(tutor.getId(), produto, 1, receita).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.mensagem").value("a receita não tem o número da notificação (MAPA): peça uma nova à veterinária"));
+    }
+
+    @Test
+    void soODonoTiraUmProdutoDosControlados() throws Exception {
+        long produto = produto(true, true);
+        String semControle = """
+                {"nome":"Remédio %s","categoriaId":1,"tipoVenda":"UNIDADE","preco":10,"exigeReceita":true,
+                 "controlaValidade":false%s}""";
+        String nome = UUID.randomUUID().toString();
+        editar(funcionario, produto, semControle.formatted(nome, ",\"controlado\":false")).andExpect(status().isForbidden());
+        editar(funcionario, produto, semControle.formatted(nome, "")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.controlado").value(true)); // campo ausente mantém
+        editar(dono, produto, semControle.formatted(nome, ",\"controlado\":false")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.controlado").value(false));
+    }
+
+    private ResultActions editar(Usuario quem, long produto, String json) throws Exception {
+        return mockMvc.perform(put("/produtos/" + produto).header("Authorization", bearer(quem))
+                .contentType(MediaType.APPLICATION_JSON).content(json));
     }
 
     @Test

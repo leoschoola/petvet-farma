@@ -15,6 +15,9 @@ public interface AtendimentoRepository extends JpaRepository<Atendimento, Long> 
     @Query("select a from Atendimento a where a.id = :id")
     Optional<Atendimento> buscarCompleto(@Param("id") Long id);
 
+    /** Cada termo serve para um atendimento só. */
+    boolean existsByTermoIdAndIdNot(Long termoId, Long atendimentoId);
+
     @EntityGraph(attributePaths = {"veterinario"})
     List<Atendimento> findByPetIdOrderByIniciadoEmDesc(Long petId);
 

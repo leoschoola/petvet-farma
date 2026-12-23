@@ -21,17 +21,23 @@ function Parte({ titulo, texto }: { titulo: string; texto: string | null }) {
 export default function LeituraAtendimento({ atendimento: a, onMudou }: { atendimento: Atendimento; onMudou: (a: Atendimento) => void }) {
   const [texto, setTexto] = useState('');
   const [erro, setErro] = useState('');
+  const [enviando, setEnviando] = useState(false);
   const assinado = a.status === 'ASSINADO';
   const falhou = (e: unknown) => setErro(mensagemDeErro(e));
 
   async function enviar(e: FormEvent) {
     e.preventDefault();
+    // Adendo não se apaga: clique duplo gravaria dois para sempre.
+    if (enviando) return;
     setErro('');
+    setEnviando(true);
     try {
       onMudou(await registrarAdendo(a.id, texto));
       setTexto('');
     } catch (falha) {
       falhou(falha);
+    } finally {
+      setEnviando(false);
     }
   }
 
@@ -70,7 +76,7 @@ export default function LeituraAtendimento({ atendimento: a, onMudou }: { atendi
               <label htmlFor="adendo">Acrescentar um adendo</label>
               <textarea id="adendo" value={texto} onChange={(e) => setTexto(e.target.value)} maxLength={2000} required />
             </div>
-            <button type="submit" className="botao" style={{ justifySelf: 'start' }}>Registrar adendo</button>
+            <button type="submit" className="botao" style={{ justifySelf: 'start' }} disabled={enviando}>Registrar adendo</button>
           </form>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 24 }}>
             <button type="button" className="botao botao--contorno" onClick={() => baixarProntuario(a.id).catch(falhou)}>Prontuário (PDF)</button>

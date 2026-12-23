@@ -42,7 +42,6 @@ import br.com.petvetfarma.api.repository.PetRepository;
 import br.com.petvetfarma.api.repository.ProdutoRepository;
 import br.com.petvetfarma.api.repository.TermoRepository;
 import br.com.petvetfarma.api.repository.UsuarioRepository;
-import br.com.petvetfarma.api.repository.VacinaRepository;
 import br.com.petvetfarma.api.security.UsuarioLogado;
 import br.com.petvetfarma.api.security.UsuarioLogadoService;
 import org.springframework.data.domain.PageRequest;
@@ -55,6 +54,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -72,7 +72,7 @@ public class ClinicaService {
     private final AtendimentoRepository atendimentoRepository;
     private final AdendoRepository adendoRepository;
     private final FichaClinicaRepository fichaRepository;
-    private final VacinaRepository vacinaRepository;
+    private final CarteiraDeVacinas carteiraDeVacinas;
     private final TermoRepository termoRepository;
     private final ProdutoRepository produtoRepository;
     private final ExameTipoRepository exameTipoRepository;
@@ -86,7 +86,7 @@ public class ClinicaService {
 
     public ClinicaService(PetRepository petRepository, AtendimentoRepository atendimentoRepository,
                           AdendoRepository adendoRepository, FichaClinicaRepository fichaRepository,
-                          VacinaRepository vacinaRepository, TermoRepository termoRepository,
+                          CarteiraDeVacinas carteiraDeVacinas, TermoRepository termoRepository,
                           ProdutoRepository produtoRepository, ExameTipoRepository exameTipoRepository,
                           ParceiroExameRepository parceiroRepository, UsuarioRepository usuarioRepository,
                           UsuarioLogadoService usuarioLogadoService, ClienteService clienteService,
@@ -95,7 +95,7 @@ public class ClinicaService {
         this.atendimentoRepository = atendimentoRepository;
         this.adendoRepository = adendoRepository;
         this.fichaRepository = fichaRepository;
-        this.vacinaRepository = vacinaRepository;
+        this.carteiraDeVacinas = carteiraDeVacinas;
         this.termoRepository = termoRepository;
         this.produtoRepository = produtoRepository;
         this.exameTipoRepository = exameTipoRepository;
@@ -123,7 +123,7 @@ public class ClinicaService {
         Pet pet = buscarPet(petId);
         return new FichaPetDTO(mapper.paraPet(pet), mapper.paraFicha(fichaRepository.findById(petId).orElse(null)),
                 atendimentoRepository.findByPetIdOrderByIniciadoEmDesc(petId).stream().map(mapper::paraResumo).toList(),
-                vacinaRepository.findByPetIdOrderByAplicadaEmDescIdDesc(petId).stream().map(mapper::paraVacina).toList(),
+                carteiraDeVacinas.doPet(petId, true),
                 termoRepository.findByPetIdOrderByRegistradoEmDesc(petId).stream().map(mapper::paraTermo).toList());
     }
 
@@ -131,9 +131,12 @@ public class ClinicaService {
     public FichaClinicaDTO atualizarFicha(Long petId, FichaClinicaRequestDTO dto) {
         buscarPet(petId);
         FichaClinica ficha = fichaRepository.findById(petId).orElseGet(() -> new FichaClinica(petId));
+        if (!Objects.equals(ficha.getVersao(), dto.versao())) {
+            throw new ConflitoException("os alertas mudaram em outra tela: recarregue para não perder nada");
+        }
         ficha.atualizar(texto(dto.alergias()), texto(dto.problemasAtivos()), texto(dto.usoContinuo()),
                 texto(dto.pendencias()), usuarioLogado(), agora());
-        return mapper.paraFicha(fichaRepository.save(ficha));
+        return mapper.paraFicha(fichaRepository.saveAndFlush(ficha));
     }
 
     /** Para o tutor: os atendimentos ASSINADOS do próprio pet (cópia do prontuário, gap P6). */
@@ -150,7 +153,7 @@ public class ClinicaService {
 
     @Transactional
     public AtendimentoDTO abrir(Long petId, NovoAtendimentoRequestDTO dto) {
-        Pet pet = buscarPet(petId);
+        Pet pet = buscarPetAtivo(petId);
         Atendimento a = atendimentoRepository.save(new Atendimento(pet, usuarioLogado(), dto.tipo(), agora()));
         return mapper.paraAtendimento(a, true);
     }
@@ -173,7 +176,7 @@ public class ClinicaService {
     @Transactional
     public AtendimentoDTO salvar(Long id, AtendimentoRequestDTO dto) {
         Atendimento a = buscarParaEditar(id, dto.versao());
-        TermoConsentimento termo = dto.termoId() == null ? null : termoDoPet(dto.termoId(), a.getPet());
+        TermoConsentimento termo = dto.termoId() == null ? null : termoLivre(dto.termoId(), a);
         a.preencher(texto(dto.queixa()), texto(dto.subjetivo()), texto(dto.objetivo()), dto.pesoKg(), dto.temperatura(),
                 texto(dto.avaliacao()), texto(dto.plano()), texto(dto.proximosPassos()), termo, agora());
         a.trocarPrescricoes(montarReceita(dto.prescricoes() == null ? List.of() : dto.prescricoes()));
@@ -224,11 +227,9 @@ public class ClinicaService {
         if (a.isRascunho()) {
             throw new RegraNegocioException("só atendimento assinado vira documento");
         }
-        Pet p = a.getPet();
         DocumentoPdf doc = new DocumentoPdf("Prontuário: atendimento #" + a.getId())
-                .linha("Paciente", p.getNome() + " (" + (p.getEspecie().name().equals("CAO") ? "cão" : "gato") + ", "
-                        + p.getRaca().getNome() + ")")
-                .linha("Tutor", p.getCliente().getNome())
+                .linha("Paciente", a.getPacienteNome() + " (" + a.getPacienteDescricao() + ")")
+                .linha("Tutor", a.getTutorNome())
                 .linha("Tipo", a.getTipo().name().toLowerCase())
                 .linha("Início", a.getIniciadoEm().format(DATA_HORA))
                 .linha("Peso", a.getPesoKg() == null ? null : a.getPesoKg().toPlainString().replace('.', ',') + " kg")
@@ -242,7 +243,7 @@ public class ClinicaService {
         if (!a.getPrescricoes().isEmpty()) {
             StringBuilder receita = new StringBuilder();
             for (PrescricaoItem item : a.getPrescricoes()) {
-                receita.append("• ").append(item.getProduto().getNome()).append(" (").append(item.getQuantidade())
+                receita.append("• ").append(item.getProdutoNome()).append(" (").append(item.getQuantidade())
                         .append(item.getProduto().getTipoVenda().name().equals("GRANEL") ? " g" : " un.").append("): ")
                         .append(item.getPosologia());
                 if (item.getNumeroNotificacao() != null) {
@@ -274,8 +275,8 @@ public class ClinicaService {
             throw new RegraNegocioException("a declaração sai depois que o atendimento é assinado (é a hora da saída)");
         }
         DocumentoPdf doc = new DocumentoPdf("Declaração de comparecimento")
-                .secao("", "Declaramos, para os devidos fins, que " + a.getPet().getCliente().getNome()
-                        + " esteve nesta clínica acompanhando o animal " + a.getPet().getNome() + " no dia "
+                .secao("", "Declaramos, para os devidos fins, que " + a.getTutorNome()
+                        + " esteve nesta clínica acompanhando o animal " + a.getPacienteNome() + " no dia "
                         + a.getIniciadoEm().format(DATA) + ", das " + a.getIniciadoEm().toLocalTime().withSecond(0).withNano(0)
                         + " às " + a.getAssinadoEm().toLocalTime().withSecond(0).withNano(0) + ".")
                 .assinatura(a.getVeterinario().getNome(), a.getCrmvAssinatura());
@@ -328,11 +329,15 @@ public class ClinicaService {
         }
     }
 
-    private TermoConsentimento termoDoPet(Long termoId, Pet pet) {
+    /** Termo do mesmo pet e que ainda não autorizou outro procedimento. */
+    private TermoConsentimento termoLivre(Long termoId, Atendimento a) {
         TermoConsentimento t = termoRepository.findById(termoId)
                 .orElseThrow(() -> new RegraNegocioException("termo não encontrado"));
-        if (!t.getPet().getId().equals(pet.getId())) {
+        if (!t.getPet().getId().equals(a.getPet().getId())) {
             throw new RegraNegocioException("o termo é de outro pet");
+        }
+        if (atendimentoRepository.existsByTermoIdAndIdNot(termoId, a.getId())) {
+            throw new RegraNegocioException("este termo já foi usado em outro atendimento: registre um novo");
         }
         return t;
     }
@@ -368,9 +373,19 @@ public class ClinicaService {
         return exames;
     }
 
+    /** Para ler: o prontuário continua acessível mesmo com o pet desativado (guarda de 5 anos). */
     Pet buscarPet(Long petId) {
-        return petRepository.buscarComTutor(petId).filter(Pet::isAtivo)
+        return petRepository.buscarComTutor(petId)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("pet não encontrado"));
+    }
+
+    /** Para abrir coisa nova: só pet ativo. */
+    Pet buscarPetAtivo(Long petId) {
+        Pet pet = buscarPet(petId);
+        if (!pet.isAtivo()) {
+            throw new RegraNegocioException("este pet está desativado");
+        }
+        return pet;
     }
 
     private Usuario usuarioLogado() {

@@ -93,6 +93,16 @@ public class Atendimento {
     @Column(name = "crmv_assinatura", length = 20)
     private String crmvAssinatura;
 
+    /** Retrato do paciente na assinatura: o documento não muda se o cadastro mudar depois. */
+    @Column(name = "paciente_nome", length = 80)
+    private String pacienteNome;
+
+    @Column(name = "paciente_descricao", length = 120)
+    private String pacienteDescricao;
+
+    @Column(name = "tutor_nome", length = 120)
+    private String tutorNome;
+
     @Version
     @Column(nullable = false)
     private long versao;
@@ -180,6 +190,9 @@ public class Atendimento {
         }
         this.status = StatusAtendimento.ASSINADO;
         this.crmvAssinatura = crmv;
+        this.pacienteNome = pet.getNome();
+        this.pacienteDescricao = (pet.getEspecie() == Especie.CAO ? "cão" : "gato") + ", " + pet.getRaca().getNome();
+        this.tutorNome = pet.getCliente().getNome();
         this.assinadoEm = agora;
         this.atualizadoEm = agora;
     }
@@ -206,6 +219,9 @@ public class Atendimento {
     public LocalDateTime getAtualizadoEm() { return atualizadoEm; }
     public LocalDateTime getAssinadoEm() { return assinadoEm; }
     public String getCrmvAssinatura() { return crmvAssinatura; }
+    public String getPacienteNome() { return pacienteNome; }
+    public String getPacienteDescricao() { return pacienteDescricao; }
+    public String getTutorNome() { return tutorNome; }
     public long getVersao() { return versao; }
     public List<PrescricaoItem> getPrescricoes() { return Collections.unmodifiableList(prescricoes); }
     public List<PedidoExame> getExames() { return Collections.unmodifiableList(exames); }

@@ -54,6 +54,15 @@ test.describe('Clínica', () => {
     await preencherSoap(page, queixa);
     await page.getByRole('button', { name: 'Salvar rascunho' }).click();
     await expect(page.getByRole('status')).toHaveText('Rascunho salvo.');
+
+    // Mudou depois de salvar: o aviso some e sair pede confirmação.
+    await page.getByLabel('Temperatura (°C)').fill('39');
+    await expect(page.getByRole('status')).toHaveCount(0);
+    page.once('dialog', (d) => d.dismiss());
+    await page.getByRole('link', { name: '← Ficha de Mia' }).click();
+    await expect(page.getByLabel('Temperatura (°C)')).toHaveValue('39');
+    await page.getByRole('button', { name: 'Salvar rascunho' }).click();
+    await expect(page.getByRole('status')).toHaveText('Rascunho salvo.');
     await page.reload();
     await expect(page.getByLabel('Queixa principal')).toHaveValue(queixa);
     await expect(page.getByLabel('Peso (kg)')).toHaveValue('4,2');
@@ -97,22 +106,20 @@ test.describe('Clínica', () => {
     const procedimento = `Castração ${sufixo()}`;
     await entrar(page, 'paula@petvetfarma.dev');
     await abrirAtendimento(page, 'Pipoca', 'Cirurgia');
-    const endereco = page.url();
     await preencherSoap(page, 'Castração eletiva');
     await assinar(page);
     await expect(page.getByRole('alert')).toContainText(/só com o termo de consentimento assinado/i);
 
-    await page.getByRole('link', { name: 'Registrar termo na ficha' }).click();
-    await page.getByRole('button', { name: 'Novo termo' }).click();
+    // Registra sem sair da tela: o que já foi escrito continua lá.
+    await page.getByLabel('S: o que o tutor conta').fill('Escrito antes do termo.');
+    await page.getByRole('button', { name: 'Registrar termo' }).click();
     const termo = page.getByRole('dialog', { name: 'Novo termo' });
     await termo.getByLabel('Procedimento').fill(procedimento);
     await baixarPdf(page, () => termo.getByRole('button', { name: /termo em branco/ }).click(), /^termo-em-branco\.pdf$/);
     await termo.getByLabel('Riscos explicados ao tutor').fill('Risco anestésico e sangramento.');
     await termo.getByRole('button', { name: 'Registrar termo' }).click();
-    await expect(page.getByRole('list', { name: 'Termos' })).toContainText(procedimento);
-
-    await page.goto(endereco);
-    await page.getByLabel('Termo assinado pelo tutor').selectOption({ label: `${procedimento}, assinado por Carlos Lima` });
+    await expect(page.getByLabel('Termo assinado pelo tutor').locator('option:checked')).toHaveText(`${procedimento}, assinado por Carlos Lima`);
+    await expect(page.getByLabel('S: o que o tutor conta')).toHaveValue('Escrito antes do termo.');
     await assinar(page);
     await expect(page.getByRole('status')).toContainText('Assinado por');
   });
@@ -158,6 +165,15 @@ test.describe('Clínica', () => {
     await form.getByLabel('Lote (opcional)').fill(lote);
     await form.getByRole('button', { name: 'Registrar vacina' }).click();
     await expect(page.getByRole('list', { name: 'Vacinas' }).getByRole('listitem').filter({ hasText: lote })).toContainText('Próxima em');
+
+    // Registrou errado: anula com motivo, e o registro fica marcado.
+    const registro = page.getByRole('list', { name: 'Vacinas' }).getByRole('listitem').filter({ hasText: lote });
+    await registro.getByRole('button', { name: /^Anular/ }).click();
+    const anular = page.getByRole('form', { name: 'Anular vacina' });
+    await anular.getByLabel('O que está errado').fill('Era outro pet');
+    await anular.getByRole('button', { name: 'Anular registro' }).click();
+    await expect(registro).toContainText('Anulada: Era outro pet');
+    await expect(registro).not.toContainText('Próxima em');
     await sair(page);
 
     await entrar(page, 'bruno@petvetfarma.dev');
