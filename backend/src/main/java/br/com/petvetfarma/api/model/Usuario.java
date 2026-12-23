@@ -10,6 +10,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 /** Quem faz login: a equipe da loja e os clientes que usam o app. */
 @Entity
@@ -85,10 +86,13 @@ public class Usuario {
         this.credencialVersao++;
     }
 
-    /** O email fica com um domínio que não existe (.invalid é reservado para isso), e nenhum hash combina com "!". */
+    /**
+     * O email fica com um domínio que não existe (.invalid é reservado para isso) e um código sorteado: se desse para
+     * adivinhar, alguém poderia se cadastrar com ele antes e impedir a exclusão. Nenhum hash combina com "!".
+     */
     public void anonimizar() {
         this.nome = Cliente.NOME_REMOVIDO;
-        this.email = "removido-" + id + "@anonimizado.invalid";
+        this.email = "removido-" + UUID.randomUUID() + "@anonimizado.invalid";
         trocarSenha("!");
         setAtivo(false);
     }

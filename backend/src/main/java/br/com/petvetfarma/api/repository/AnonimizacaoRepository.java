@@ -22,14 +22,14 @@ public class AnonimizacaoRepository {
                     and status in ('RECEBIDO', 'SEPARANDO', 'SAIU_PARA_ENTREGA', 'RESERVADO'))""", clienteId);
     }
 
-    /** A assinatura copia o nome do tutor para o prontuário. Se ele sumisse antes, o documento sairia sem responsável. */
-    public boolean temAtendimentoSemAssinatura(Long clienteId) {
-        return existe("""
-                select exists (select 1 from atendimento a join pet p on p.id = a.pet_id
-                    where p.cliente_id = :id and a.status = 'RASCUNHO')""", clienteId);
-    }
-
+    /** Chamar antes de anonimizar o cliente: precisa do nome dele. */
     public void limparRastros(Long clienteId, Long usuarioId) {
+        // Atendimento ainda sem assinatura guarda agora o nome do tutor, que é parte obrigatória do prontuário. A versão
+        // sobe para a tela da veterinária recarregar em vez de gravar por cima.
+        executar("""
+                update atendimento a set tutor_nome = c.nome, versao = a.versao + 1
+                from pet p join cliente c on c.id = p.cliente_id
+                where p.id = a.pet_id and c.id = :id and a.status = 'RASCUNHO'""", clienteId);
         // O retrato do endereço no pedido. O pedido fica: ele conta no faturamento e no estoque.
         executar("update pedido set endereco_entrega = 'endereço removido' where cliente_id = :id and endereco_entrega is not null", clienteId);
         // As mensagens têm o nome no texto. O que ainda não saiu é cancelado.

@@ -1,8 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { excluirCadastro } from '../../api/clientes';
+import { excluirCadastro, previaDaExclusao } from '../../api/clientes';
 import { mensagemDeErro } from '../../api/config';
-import { meuCredito } from '../../api/pedidos';
 import { formatarMoeda } from '../../utils/formatacao';
 import Modal from '../Modal';
 
@@ -15,7 +14,7 @@ interface Props {
 
 export default function ExcluirCadastro({ clienteId, proprio, onExcluido }: Props) {
   const [aberto, setAberto] = useState(false);
-  const [credito, setCredito] = useState(0);
+  const [credito, setCredito] = useState<number | null>(null);
   const [senha, setSenha] = useState('');
   const [erro, setErro] = useState('');
   const [excluindo, setExcluindo] = useState(false);
@@ -24,7 +23,8 @@ export default function ExcluirCadastro({ clienteId, proprio, onExcluido }: Prop
     setSenha('');
     setErro('');
     setAberto(true);
-    if (proprio) meuCredito().then((c) => setCredito(c.saldo)).catch(() => undefined);
+    setCredito(null);
+    previaDaExclusao(clienteId).then((p) => setCredito(p.creditoPerdido)).catch((e) => setErro(mensagemDeErro(e)));
   }
 
   async function enviar(e: FormEvent) {
@@ -54,13 +54,13 @@ export default function ExcluirCadastro({ clienteId, proprio, onExcluido }: Prop
       <Modal titulo={titulo} aberto={aberto} onFechar={() => setAberto(false)}>
         <form className="form" onSubmit={enviar}>
           <p><strong>Não dá para desfazer.</strong> {proprio ? 'Você sai da conta e os seus pets saem do app.' : 'O cliente perde o acesso ao app e os pets são arquivados.'}</p>
-          {credito > 0 && <p className="alerta">Você tem {formatarMoeda(credito)} de crédito na loja. Ele se perde com a conta.</p>}
+          {!!credito && <p className="alerta">{proprio ? 'Você' : 'O cliente'} tem {formatarMoeda(credito)} de crédito na loja, que se perde com a exclusão.</p>}
           <div className="campo">
             <label htmlFor="senha-exclusao">Digite a sua senha para confirmar</label>
             <input id="senha-exclusao" type="password" autoComplete="current-password" value={senha} onChange={(e) => setSenha(e.target.value)} required />
           </div>
           {erro && <p role="alert" className="alerta">{erro}</p>}
-          <button type="submit" className="botao" disabled={excluindo}>{excluindo ? 'Excluindo…' : 'Excluir de vez'}</button>
+          <button type="submit" className="botao" disabled={excluindo || credito === null}>{excluindo ? 'Excluindo…' : 'Excluir de vez'}</button>
         </form>
       </Modal>
     </div>

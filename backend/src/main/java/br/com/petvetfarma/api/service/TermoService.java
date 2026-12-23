@@ -48,7 +48,7 @@ public class TermoService {
 
     @Transactional
     public TermoDTO registrar(Long petId, TermoRequestDTO dto) {
-        Pet pet = clinicaService.buscarPet(petId);
+        Pet pet = clinicaService.buscarPetAtivo(petId);
         String t1 = ClinicaService.texto(dto.testemunha1());
         String t2 = ClinicaService.texto(dto.testemunha2());
         if (dto.status() == StatusTermo.RECUSADO && (t1 == null || t2 == null)) {
@@ -76,7 +76,7 @@ public class TermoService {
     public byte[] pdf(Long id) {
         TermoConsentimento t = termoRepository.buscarCompleto(id)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("termo não encontrado"));
-        DocumentoPdf doc = documento(t.getPet(), t.getTipo(), t.getProcedimento(), t.getRiscos())
+        DocumentoPdf doc = documento(t.getPet(), t.getResponsavelNome(), t.getTipo(), t.getProcedimento(), t.getRiscos())
                 .linha("Situação", t.getStatus() == StatusTermo.ASSINADO ? "assinado pelo responsável" : "recusado pelo responsável")
                 .linha("Registrado em", t.getRegistradoEm().format(ClinicaService.DATA_HORA) + " por " + t.getRegistradoPor().getNome())
                 .assinatura(t.getResponsavelNome(), "responsável pelo animal");
@@ -90,12 +90,13 @@ public class TermoService {
     @Transactional(readOnly = true)
     public byte[] modelo(Long petId, TipoTermo tipo, String procedimento) {
         Pet pet = clinicaService.buscarPet(petId);
-        return geradorPdf.gerar(documento(pet, tipo, procedimento == null || procedimento.isBlank()
+        return geradorPdf.gerar(documento(pet, pet.getCliente().getNome(), tipo, procedimento == null || procedimento.isBlank()
                 ? "______________________________" : procedimento.trim(), null)
                 .assinatura(pet.getCliente().getNome(), "responsável pelo animal"));
     }
 
-    private DocumentoPdf documento(Pet pet, TipoTermo tipo, String procedimento, String riscos) {
+    /** O responsável vem de quem chama: no termo assinado é quem assinou, mesmo que o cadastro tenha sido removido. */
+    private DocumentoPdf documento(Pet pet, String responsavel, TipoTermo tipo, String procedimento, String riscos) {
         String nomeTipo = switch (tipo) {
             case ANESTESIA -> "anestesia";
             case CIRURGIA -> "cirurgia";
@@ -103,7 +104,7 @@ public class TermoService {
         };
         return new DocumentoPdf("Termo de consentimento: " + nomeTipo)
                 .linha("Animal", pet.getNome() + " (" + pet.getRaca().getNome() + ")")
-                .linha("Responsável", pet.getCliente().getNome())
+                .linha("Responsável", responsavel)
                 .linha("Procedimento", procedimento)
                 .secao("Riscos explicados", riscos)
                 .secao("Declaração", "Declaro que fui informado(a) sobre o procedimento, seus riscos e alternativas, "

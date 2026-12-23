@@ -24,11 +24,14 @@ public interface MensagemRepository extends JpaRepository<Mensagem, Long> {
      * foi encerrado (cancelado, ou falhou e venceu): esse volta para a fila com o texto de agora. Conferir antes com um SELECT não
      * bastaria: dois processos poderiam ver "não existe" juntos. E deixar o índice único estourar uma exceção
      * desfaria a transação inteira, inclusive o pedido do cliente.
+     * O "for share" lê o consentimento de agora e espera uma exclusão de cadastro em andamento: sem ele, o robô gravaria
+     * o nome de quem acabou de sair.
      */
     @Modifying
     @Query(nativeQuery = true, value = """
             insert into mensagem (cliente_id, tipo, chave, texto, status, tentativas, proxima_tentativa_em, expira_em, criado_em)
-            values (:clienteId, :tipo, :chave, :texto, 'PENDENTE', 0, :agora, :expiraEm, :agora)
+            select c.id, :tipo, :chave, :texto, 'PENDENTE', 0, cast(:agora as timestamp), cast(:expiraEm as timestamp), cast(:agora as timestamp)
+            from cliente c where c.id = :clienteId and c.consentimento_whatsapp for share
             on conflict (chave) do update
                 set texto = excluded.texto, status = 'PENDENTE', tentativas = 0, motivo = null, criado_em = excluded.criado_em,
                     proxima_tentativa_em = excluded.proxima_tentativa_em, expira_em = excluded.expira_em

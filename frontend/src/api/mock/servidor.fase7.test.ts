@@ -45,12 +45,20 @@ describe('servidor mock: privacidade e senha da Fase 7 iguais à API', () => {
     expect((await chamar('POST', `/clientes/${CARLOS}/anonimizacao`, dono, { senha: SENHA_DEMO })).status).toBe(204);
   });
 
-  it('atendimento sem assinatura impede a exclusão', async () => {
+  it('atendimento em rascunho não impede: guarda o nome do tutor e a veterinária ainda assina', async () => {
     const [pipoca] = await ler('/clinica/pets?busca=pipoca', paula);
-    await chamar('POST', `/pets/${pipoca.id}/atendimentos`, paula, { tipo: 'CONSULTA' });
-    const r = await chamar('POST', `/clientes/${CARLOS}/anonimizacao`, dono, { senha: SENHA_DEMO });
-    expect(r.status).toBe(422);
-    expect(await mensagemDe(r)).toContain('aguardando a assinatura');
+    const rascunho = await (await chamar('POST', `/pets/${pipoca.id}/atendimentos`, paula, { tipo: 'CONSULTA' })).json();
+    expect((await chamar('POST', `/clientes/${CARLOS}/anonimizacao`, dono, { senha: SENHA_DEMO })).status).toBe(204);
+    expect((await ler(`/atendimentos/${rascunho.id}`, paula)).versao).toBe(rascunho.versao + 1);
+  });
+
+  it('a prévia mostra o crédito que se perde, e a declaração de quem saiu é só da veterinária', async () => {
+    expect(await ler(`/clientes/${ANA}/anonimizacao`, dono)).toEqual({ creditoPerdido: 0 });
+    await chamar('POST', `/clientes/${ANA}/anonimizacao`, dono, { senha: SENHA_DEMO });
+    const [thor] = await ler('/clinica/pets?busca=thor', paula);
+    const { atendimentos } = await ler(`/pets/${thor.id}/ficha`, paula);
+    expect((await chamar('GET', `/atendimentos/${atendimentos[0].id}/declaracao`, bruno)).status).toBe(403);
+    expect((await chamar('GET', `/atendimentos/${atendimentos[0].id}/declaracao`, paula)).status).toBe(200);
   });
 
   it('trocar a senha invalida o token antigo e devolve um novo', async () => {

@@ -271,6 +271,9 @@ public class ClinicaService {
         Atendimento a = atendimentoRepository.buscarCompleto(id)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("atendimento não encontrado"));
         exigirTutorOuEquipe(a.getPet());
+        if (a.getPet().getCliente().isAnonimizado() && usuarioLogadoService.atual().perfil() != Perfil.VETERINARIO) {
+            throw new AcessoNegadoException("o cadastro foi removido: só a veterinária acessa os documentos");
+        }
         if (a.isRascunho()) {
             if (usuarioLogadoService.atual().perfil() == Perfil.CLIENTE) {
                 throw new RecursoNaoEncontradoException("atendimento não encontrado"); // rascunho não existe para o tutor

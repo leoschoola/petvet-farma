@@ -12,6 +12,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -96,8 +97,8 @@ class PrivacidadeSegurancaIntegracaoTest extends IntegracaoBase {
         assertThat(linha).containsEntry("nome", "Cadastro removido").containsEntry("cpf", null).containsEntry("telefone", null)
                 .containsEntry("logradouro", null).containsEntry("usuario_id", null).containsEntry("anonimizado_por", conta.getId());
         assertThat(jdbc.queryForMap("select nome, email, ativo from usuario where id = ?", conta.getId()))
-                .containsEntry("nome", "Cadastro removido").containsEntry("email", "removido-" + conta.getId() + "@anonimizado.invalid")
-                .containsEntry("ativo", false);
+                .containsEntry("nome", "Cadastro removido").containsEntry("ativo", false)
+                .hasEntrySatisfying("email", e -> assertThat((String) e).endsWith("@anonimizado.invalid"));
         assertThat(jdbc.queryForMap("select endereco_entrega, total from pedido where id = ?", pedido))
                 .containsEntry("endereco_entrega", "endereço removido");
         assertThat(jdbc.queryForList("select texto from mensagem where cliente_id = ?", String.class, cliente.getId()))
@@ -150,17 +151,88 @@ class PrivacidadeSegurancaIntegracaoTest extends IntegracaoBase {
     }
 
     @Test
-    void pedidoEmAndamentoOuAtendimentoSemAssinaturaImpedem() throws Exception {
+    void pedidoEmAndamentoImpede() throws Exception {
         Cliente comPedido = criarClienteComConta();
         pedido(comPedido, "SEPARANDO");
         excluir(bearer(comPedido), comPedido, SENHA).andExpect(status().is(422))
                 .andExpect(jsonPath("$.mensagem").value("há pedido ou reserva em andamento: conclua ou cancele antes de excluir o cadastro"));
+    }
 
-        Cliente comRascunho = criarClienteComConta();
-        jdbc.update("insert into atendimento (pet_id, veterinario_id, tipo, status, iniciado_em, atualizado_em) values (?, ?, 'CONSULTA', 'RASCUNHO', now(), now())",
-                pet(comRascunho, "Mel"), criarUsuario(Perfil.VETERINARIO).getId());
-        excluir(bearer(comRascunho), comRascunho, SENHA).andExpect(status().is(422));
-        assertThat(clienteRepository.findById(comRascunho.getId()).orElseThrow().getCpf()).isNotNull();
+    @Test
+    void rascunhoNaoImpedeEAAssinaturaPosteriorTemONomeDoTutor() throws Exception {
+        Cliente cliente = criarClienteComConta();
+        Usuario vet = criarUsuario(Perfil.VETERINARIO);
+        long id = jdbc.queryForObject("""
+                insert into atendimento (pet_id, veterinario_id, tipo, status, avaliacao, plano, proximos_passos, iniciado_em, atualizado_em)
+                values (?, ?, 'CONSULTA', 'RASCUNHO', 'ok', 'ok', 'ok', now(), now()) returning id""", Long.class, pet(cliente, "Mel"), vet.getId());
+
+        excluir(bearer(cliente), cliente, SENHA).andExpect(status().isNoContent());
+
+        chamar(HttpMethod.POST, bearer(vet), "/atendimentos/" + id + "/assinar", "{\"versao\":0}").andExpect(status().isConflict());
+        chamar(HttpMethod.POST, bearer(vet), "/atendimentos/" + id + "/assinar", "{\"versao\":1}").andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("select tutor_nome from atendimento where id = ?", String.class, id)).isEqualTo("Cliente Teste");
+
+        // Documento com o nome de quem saiu: só a veterinária. E nada de novo entra para um pet arquivado.
+        chamar(HttpMethod.GET, bearer(criarUsuario(Perfil.FUNCIONARIO)), "/atendimentos/" + id + "/declaracao", null).andExpect(status().isForbidden());
+        chamar(HttpMethod.GET, bearer(vet), "/atendimentos/" + id + "/declaracao", null).andExpect(status().isOk());
+        long petId = jdbc.queryForObject("select pet_id from atendimento where id = ?", Long.class, id);
+        chamar(HttpMethod.POST, bearer(vet), "/pets/" + petId + "/termos", """
+                {"tipo":"CIRURGIA","procedimento":"x","riscos":"x","status":"ASSINADO","responsavelNome":"Ana"}""").andExpect(status().is(422));
+    }
+
+    @Test
+    void aPreviaMostraOCreditoQueSePerde() throws Exception {
+        Cliente cliente = criarClienteComConta();
+        jdbc.update("insert into credito_cliente (cliente_id, valor, motivo, criado_em) values (?, 80, 'teste', now())", cliente.getId());
+
+        chamar(HttpMethod.GET, bearer(criarUsuario(Perfil.DONO)), "/clientes/" + cliente.getId() + "/anonimizacao", null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.creditoPerdido").value(80));
+        chamar(HttpMethod.GET, bearer(criarUsuario(Perfil.FUNCIONARIO)), "/clientes/" + cliente.getId() + "/anonimizacao", null)
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void salvarOCadastroDuranteAExclusaoNaoTrazOsDadosDeVolta() throws Exception {
+        Cliente cliente = criarClienteComConta();
+        String dono = bearer(criarUsuario(Perfil.DONO));
+        CompletableFuture<Integer> edicao = new CompletableFuture<>();
+        transacao.executeWithoutResult(t -> {
+            clienteRepository.travar(cliente.getId()).orElseThrow().anonimizar(cliente.getUsuario().getId(), LocalDateTime.now());
+            CompletableFuture.runAsync(() -> {
+                try {
+                    edicao.complete(chamar(HttpMethod.PUT, dono, "/clientes/" + cliente.getId(),
+                            "{\"nome\":\"Volta\",\"telefone\":\"11912345678\",\"endereco\":%s}".formatted(enderecoJson()))
+                            .andReturn().getResponse().getStatus());
+                } catch (Exception e) {
+                    edicao.completeExceptionally(e);
+                }
+            });
+            assertThatThrownBy(() -> edicao.get(1, TimeUnit.SECONDS)).isInstanceOf(java.util.concurrent.TimeoutException.class);
+        });
+
+        assertThat(edicao.get(10, TimeUnit.SECONDS)).isEqualTo(404);
+        assertThat(jdbc.queryForObject("select nome from cliente where id = ?", String.class, cliente.getId())).isEqualTo("Cadastro removido");
+    }
+
+    @Test
+    void trocarASenhaNaoDesfazADesativacaoFeitaAoMesmoTempo() throws Exception {
+        Usuario bruno = criarUsuario(Perfil.FUNCIONARIO);
+        String token = bearer(bruno);
+        CompletableFuture<Integer> troca = new CompletableFuture<>();
+        transacao.executeWithoutResult(t -> {
+            usuarioRepository.travar(bruno.getId()).orElseThrow().setAtivo(false);
+            CompletableFuture.runAsync(() -> {
+                try {
+                    troca.complete(trocar(token, SENHA, "outra-senha-1").andReturn().getResponse().getStatus());
+                } catch (Exception e) {
+                    troca.completeExceptionally(e);
+                }
+            });
+            assertThatThrownBy(() -> troca.get(1, TimeUnit.SECONDS)).isInstanceOf(java.util.concurrent.TimeoutException.class);
+        });
+
+        assertThat(troca.get(10, TimeUnit.SECONDS)).isEqualTo(403);
+        assertThat(usuarioRepository.findById(bruno.getId()).orElseThrow().isAtivo()).isFalse();
     }
 
     @Test

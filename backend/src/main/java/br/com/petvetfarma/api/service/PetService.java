@@ -48,6 +48,7 @@ public class PetService {
 
     @Transactional
     public PetResponseDTO cadastrar(Long clienteId, PetRequestDTO dto) {
+        clienteService.travar(clienteId); // pet novo não entra num cadastro que está sendo excluído
         Cliente cliente = clienteService.buscarAtivoComPermissao(clienteId);
         Raca raca = buscarRaca(dto.racaId());
         validarNascimento(dto.dataNascimento());

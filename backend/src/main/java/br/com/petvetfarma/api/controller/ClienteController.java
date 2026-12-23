@@ -7,6 +7,7 @@ import br.com.petvetfarma.api.dto.ConfirmarSenhaRequestDTO;
 import br.com.petvetfarma.api.dto.NovoClienteRequestDTO;
 import br.com.petvetfarma.api.dto.PetRequestDTO;
 import br.com.petvetfarma.api.dto.PetResponseDTO;
+import br.com.petvetfarma.api.dto.PreviaExclusaoDTO;
 import br.com.petvetfarma.api.service.AnonimizacaoService;
 import br.com.petvetfarma.api.service.ClienteService;
 import br.com.petvetfarma.api.service.PetService;
@@ -77,6 +78,13 @@ public class ClienteController {
     @Operation(summary = "Atualiza contato, endereço e consentimento (equipe, ou o próprio cliente)")
     public ClienteResponseDTO atualizar(@PathVariable Long id, @Valid @RequestBody AtualizarClienteRequestDTO dto) {
         return clienteService.atualizar(id, dto);
+    }
+
+    @GetMapping("/{id}/anonimizacao")
+    @PreAuthorize("hasAnyRole('DONO','CLIENTE')")
+    @Operation(summary = "O que se perde com a exclusão (crédito na loja), para avisar antes de confirmar")
+    public PreviaExclusaoDTO previaDaExclusao(@PathVariable Long id) {
+        return anonimizacaoService.previa(id);
     }
 
     // POST e não DELETE: a linha não é apagada, e o corpo leva a senha (DELETE com corpo é mal suportado por proxies).

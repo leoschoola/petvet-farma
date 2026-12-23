@@ -59,7 +59,7 @@ const somarDias = (iso: string, dias: number) => {
 };
 const qtdLegivel = (q: number, tipo: string) => (tipo === 'GRANEL' ? `${q} g` : `${q} un.`);
 
-function saldoCredito(db: Db, clienteId: number): number {
+export function saldoCredito(db: Pick<Db, 'creditos'>, clienteId: number): number {
   return somar(db.creditos.filter((c) => c.clienteId === clienteId).map((c) => c.valor));
 }
 

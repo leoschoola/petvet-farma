@@ -18,13 +18,15 @@ da veterinária: outra pessoa sabia a senha dela.
    sem o `CHECK` um erro no código poderia gravar um cliente sem CPF.
 3. **Cópias em outras tabelas** ficam listadas num lugar só (`AnonimizacaoRepository`): endereço no pedido, texto das mensagens e
    avisos do app. Tabela nova com dado de cliente precisa entrar lá.
-4. **O que fica:** prontuário, termos e vacinas, com o nome do tutor que estava na assinatura. Só a veterinária lê. Os pets são
+4. **O que fica:** prontuário, termos e vacinas, com o nome do tutor que estava na assinatura. Só a veterinária lê, inclusive a declaração de comparecimento. Os pets são
    arquivados: não recebem lembrete nem atendimento novo, e a clínica ainda os acha pelo nome.
 5. **Quem pode:** o próprio cliente ou o dono (a pedido), sempre digitando a própria senha. Funcionário e veterinária não.
-6. **Quando não pode (422):** pedido ou reserva em andamento, e atendimento sem assinatura (a assinatura copia o nome do tutor).
-   Crédito na loja não impede, mas a tela avisa que ele se perde.
+6. **Quando não pode (422):** pedido ou reserva em andamento. Crédito na loja não impede, mas a tela avisa quanto se perde.
+   Atendimento em rascunho também não: ele guarda o nome do tutor naquela hora e a veterinária ainda assina. Bloquear daria a um
+   rascunho esquecido o poder de impedir um direito do cliente.
 7. **Mesma trava do pedido** (`SELECT ... FOR UPDATE` no cliente): um pedido feito ao mesmo tempo ou entra antes, e a exclusão
-   é recusada, ou espera e não acha mais a conta.
+   é recusada, ou espera e não acha mais a conta. Editar o cadastro, incluir pet e pôr mensagem na fila também travam o cliente:
+   sem isso, quem leu os dados antes os gravaria de volta depois. A conta de login segue a mesma regra.
 8. **`POST /clientes/{id}/anonimizacao`**, não `DELETE`: o recurso não some, e a rota leva a senha no corpo.
 9. **Versão da credencial no token.** O JWT não tem "sair": vale até expirar. O token leva `usuario.credencial_versao`, e o filtro, que já
    lia o usuário a cada requisição, compara. Trocar a senha ou desativar a conta soma 1 e derruba os tokens antigos.

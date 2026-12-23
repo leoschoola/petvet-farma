@@ -11,10 +11,13 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.DynamicUpdate;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
+// Grava só as colunas que mudaram: editar o nome ao mesmo tempo que o pet é arquivado não o reativa.
+@DynamicUpdate
 @Entity
 @Table(name = "pet")
 public class Pet {

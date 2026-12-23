@@ -10,7 +10,7 @@ import { rotearClinica, semearClinica, type ClinicaDb } from './clinica';
 import { rotearCatalogo, semearEstoque, type EstoqueDb } from './catalogo';
 import { CONTAS_DEMO, LOJA, RACAS, SENHA_DEMO } from './dados';
 import { limparImagensMock } from './imagens';
-import { rotearPedidos, semearPedidos, type PedidosDb } from './pedidos';
+import { rotearPedidos, saldoCredito, semearPedidos, type PedidosDb } from './pedidos';
 import { rotearRetencao, semearMovimento, semearRetencao, type RetencaoDb } from './retencao';
 
 interface UsuarioDb { id: number; nome: string; email: string; senhaHash: string; perfil: Perfil; crmv: string | null; ativo: boolean; credencialVersao: number }
@@ -272,9 +272,9 @@ function anonimizar(db: Banco, cliente: ClienteDb): void {
     throw new ErroHttp(422, 'há pedido ou reserva em andamento: conclua ou cancele antes de excluir o cadastro');
   }
   const pets = db.pets.filter((p) => p.clienteId === cliente.id);
-  if (db.atendimentos.some((a) => a.status === 'RASCUNHO' && pets.some((p) => p.id === a.petId))) {
-    throw new ErroHttp(422, 'há um atendimento aguardando a assinatura da veterinária: tente depois que ela assinar');
-  }
+  // O rascunho guarda o nome do tutor, que é parte do prontuário; a versão sobe para a tela da veterinária recarregar.
+  db.atendimentos.filter((a) => a.status === 'RASCUNHO' && pets.some((p) => p.id === a.petId))
+    .forEach((a) => { a.tutorNome = cliente.nome; a.versao++; });
   const conta = db.usuarios.find((u) => u.id === cliente.usuarioId);
   const nome = 'Cadastro removido';
   Object.assign(cliente, {
@@ -282,7 +282,7 @@ function anonimizar(db: Banco, cliente: ClienteDb): void {
     endereco: { cep: '', logradouro: '', numero: '', complemento: null, bairro: '', cidade: '', uf: '' }, anonimizadoEm: new Date().toISOString(),
   });
   if (conta) {
-    Object.assign(conta, { nome, email: `removido-${conta.id}@anonimizado.invalid`, senhaHash: '!', ativo: false, credencialVersao: conta.credencialVersao + 1 });
+    Object.assign(conta, { nome, email: `removido-${crypto.randomUUID()}@anonimizado.invalid`, senhaHash: '!', ativo: false, credencialVersao: conta.credencialVersao + 1 });
     db.notificacoes = db.notificacoes.filter((n) => n.usuarioId !== conta.id);
   }
   pets.forEach((p) => { p.ativo = false; });
@@ -498,6 +498,11 @@ async function rotear(db: Banco, metodo: string, caminho: string, busca: URLSear
       salvar();
       return json(200, clienteDto(cliente));
     }
+  }
+
+  if ((m = caminho.match(/^\/clientes\/(\d+)\/anonimizacao$/)) && metodo === 'GET') {
+    const cliente = clienteAtivoComPermissao(db, exigirPerfil(quem, 'DONO', 'CLIENTE'), Number(m[1]));
+    return json(200, { creditoPerdido: saldoCredito(db, cliente.id) });
   }
 
   if ((m = caminho.match(/^\/clientes\/(\d+)\/anonimizacao$/)) && metodo === 'POST') {

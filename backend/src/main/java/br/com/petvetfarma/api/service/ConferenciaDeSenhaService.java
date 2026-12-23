@@ -1,5 +1,6 @@
 package br.com.petvetfarma.api.service;
 
+import br.com.petvetfarma.api.exception.AcessoNegadoException;
 import br.com.petvetfarma.api.exception.RegraNegocioException;
 import br.com.petvetfarma.api.model.Usuario;
 import br.com.petvetfarma.api.repository.UsuarioRepository;
@@ -39,7 +40,9 @@ public class ConferenciaDeSenhaService {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Usuario conferir(String senha, String ip) {
-        Usuario usuario = usuarioRepository.findById(usuarioLogadoService.atual().id()).orElseThrow();
+        // Com a trava, uma desativação feita agora mesmo pelo dono já aparece aqui (e não é desfeita por esta transação).
+        Usuario usuario = usuarioRepository.travar(usuarioLogadoService.atual().id()).filter(Usuario::isAtivo)
+                .orElseThrow(() -> new AcessoNegadoException("esta conta foi desativada"));
         loginTentativas.registrarTentativa(ip, usuario.getEmail());
         if (!SenhaValidator.cabeNoBcrypt(senha) || !passwordEncoder.matches(senha, usuario.getSenhaHash())) {
             throw new RegraNegocioException("senha incorreta");

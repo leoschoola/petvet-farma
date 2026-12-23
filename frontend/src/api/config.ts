@@ -69,7 +69,8 @@ export async function apiCall(endpoint: string, options: RequestInit = {}): Prom
   const init = { ...options, headers };
   const resposta = USAR_MOCK ? await responderMock(endpoint, init) : await fetch(`${API_BASE_URL}${endpoint}`, init);
 
-  if (resposta.status === 401 && token && aoSessaoExpirar) aoSessaoExpirar();
+  // Só se o token recusado ainda for o atual: ao trocar a senha, uma chamada que saiu antes volta com 401 atrasado.
+  if (resposta.status === 401 && token && token === lerToken() && aoSessaoExpirar) aoSessaoExpirar();
   return resposta;
 }
 
