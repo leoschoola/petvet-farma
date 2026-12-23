@@ -50,3 +50,44 @@ export function formatarData(iso: string): string {
   const [ano, mes, dia] = iso.slice(0, 10).split('-');
   return `${dia}/${mes}/${ano}`;
 }
+
+const MOEDA = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+
+export function formatarMoeda(valor: number): string {
+  // Intl usa espaço especial (U+00A0) depois do "R$"; trocamos pelo comum para textos e testes.
+  return MOEDA.format(valor).replace(/\u00a0/g, ' ');
+}
+
+/** Preço como aparece na vitrine: por unidade, ou "/kg" no granel. */
+export function formatarPreco(preco: number, tipoVenda: 'UNIDADE' | 'GRANEL'): string {
+  return tipoVenda === 'GRANEL' ? `${formatarMoeda(preco)}/kg` : formatarMoeda(preco);
+}
+
+/** Quantidade na unidade base para exibir: unidades, ou kg/g no granel (a API guarda gramas). */
+export function formatarQuantidade(quantidade: number, tipoVenda: 'UNIDADE' | 'GRANEL'): string {
+  if (tipoVenda === 'UNIDADE') return `${quantidade} un.`;
+  if (Math.abs(quantidade) < 1000) return `${quantidade} g`;
+  const kg = quantidade / 1000;
+  return `${kg.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} kg`;
+}
+
+/**
+ * Converte o que a pessoa digitou para a unidade base. Granel: "1,5" (kg) vira 1500 (gramas).
+ * Devolve null se não for um número positivo válido.
+ */
+/**
+ * Lê um número digitado. Com vírgula, é o jeito brasileiro ("1.234,5"): ponto é milhar.
+ * Sem vírgula, o ponto é a casa decimal ("1.5"), porque muito teclado de celular só oferece ponto.
+ */
+export function lerDecimal(digitado: string): number {
+  const t = digitado.trim();
+  if (t === '') return NaN;
+  return Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t);
+}
+
+export function paraUnidadeBase(digitado: string, tipoVenda: 'UNIDADE' | 'GRANEL'): number | null {
+  const n = lerDecimal(digitado);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  if (tipoVenda === 'UNIDADE') return Number.isInteger(n) ? n : null;
+  return Math.round(n * 1000);
+}

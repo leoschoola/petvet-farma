@@ -35,4 +35,22 @@ public final class Documentos {
         int resto = soma % 11;
         return resto < 2 ? 0 : 11 - resto;
     }
+
+    /**
+     * Código de barras GTIN (EAN-8, UPC-12, EAN-13, GTIN-14). O último dígito confere os outros:
+     * da direita para a esquerda, pesos 3 e 1 alternados; o verificador completa a soma até a
+     * próxima dezena. Pega erro de digitação e de leitura do leitor de código de barras.
+     */
+    public static boolean gtinValido(String codigo) {
+        if (codigo == null || !codigo.matches("\\d{8}|\\d{12,14}")) {
+            return false;
+        }
+        int soma = 0;
+        int ultimo = codigo.length() - 1;
+        for (int i = ultimo - 1, peso = 3; i >= 0; i--, peso = 4 - peso) {
+            soma += (codigo.charAt(i) - '0') * peso;
+        }
+        int verificador = (10 - soma % 10) % 10;
+        return verificador == codigo.charAt(ultimo) - '0';
+    }
 }

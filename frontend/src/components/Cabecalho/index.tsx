@@ -5,13 +5,21 @@ import './Cabecalho.css';
 
 const MENU: Record<Perfil, { para: string; texto: string }[]> = {
   CLIENTE: [
+    { para: '/produtos', texto: 'Produtos' },
     { para: '/meus-pets', texto: 'Meus pets' },
     { para: '/minha-conta', texto: 'Minha conta' },
   ],
-  FUNCIONARIO: [{ para: '/clientes', texto: 'Clientes' }],
-  VETERINARIO: [{ para: '/clientes', texto: 'Clientes' }],
+  FUNCIONARIO: [
+    { para: '/clientes', texto: 'Clientes' },
+    { para: '/estoque', texto: 'Estoque' },
+  ],
+  VETERINARIO: [
+    { para: '/clientes', texto: 'Clientes' },
+    { para: '/estoque', texto: 'Estoque' },
+  ],
   DONO: [
     { para: '/clientes', texto: 'Clientes' },
+    { para: '/estoque', texto: 'Estoque' },
     { para: '/equipe', texto: 'Equipe' },
   ],
 };

@@ -59,7 +59,8 @@ export function registrarSessaoExpirada(fn: (() => void) | null): void {
 
 export async function apiCall(endpoint: string, options: RequestInit = {}): Promise<Response> {
   const headers = new Headers(options.headers);
-  if (options.body && !headers.has('Content-Type')) {
+  // FormData (upload) fica sem Content-Type: o navegador põe "multipart/form-data; boundary=...".
+  if (options.body && !(options.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
   const token = lerToken();

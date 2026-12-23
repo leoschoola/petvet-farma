@@ -87,3 +87,126 @@ export const NOME_PERFIL: Record<Perfil, string> = {
   VETERINARIO: 'Veterinária',
   CLIENTE: 'Cliente',
 };
+
+// ---------- Fase 2: catálogo e estoque ----------
+
+/** UNIDADE: quantidade em unidades. GRANEL: quantidade em gramas e preço por kg. */
+export type TipoVenda = 'UNIDADE' | 'GRANEL';
+export type TipoMovimentacao = 'ENTRADA' | 'AJUSTE_POSITIVO' | 'AJUSTE_NEGATIVO' | 'PERDA';
+
+export interface Categoria {
+  id: number;
+  nome: string;
+}
+
+export interface Produto {
+  id: number;
+  nome: string;
+  descricao: string | null;
+  categoria: Categoria;
+  codigoBarras: string | null;
+  especie: Especie | null;
+  tipoVenda: TipoVenda;
+  /** Por unidade, ou por kg no granel. Vem como número do JSON (BigDecimal na API). */
+  preco: number;
+  exigeReceita: boolean;
+  controlaValidade: boolean;
+  /** Dado interno: só vem para a equipe (null no catálogo público). */
+  estoqueMinimo: number | null;
+  ativo: boolean;
+  temImagem: boolean;
+  disponivel: boolean;
+}
+
+export interface ProdutoPedido {
+  nome: string;
+  descricao: string | null;
+  categoriaId: number;
+  codigoBarras: string | null;
+  especie: Especie | null;
+  tipoVenda: TipoVenda;
+  preco: number;
+  exigeReceita: boolean;
+  controlaValidade: boolean;
+  estoqueMinimo: number;
+  ativo?: boolean;
+}
+
+export interface EstoqueItem {
+  produtoId: number;
+  nome: string;
+  categoria: string;
+  tipoVenda: TipoVenda;
+  saldo: number;
+  estoqueMinimo: number;
+  abaixoDoMinimo: boolean;
+  proximaValidade: string | null;
+  ativo: boolean;
+}
+
+export interface Lote {
+  id: number;
+  codigo: string;
+  validade: string | null;
+  quantidade: number;
+}
+
+export interface Movimentacao {
+  id: number;
+  tipo: TipoMovimentacao;
+  quantidade: number;
+  lote: string;
+  /** Só vem preenchido para o dono. */
+  custoUnitario: number | null;
+  motivo: string | null;
+  usuario: string;
+  criadoEm: string;
+}
+
+export interface EstoqueProduto {
+  produto: Produto;
+  saldo: number;
+  lotes: Lote[];
+  movimentacoes: Movimentacao[];
+}
+
+export interface AlertaValidade {
+  produtoId: number;
+  produto: string;
+  tipoVenda: TipoVenda;
+  loteId: number;
+  lote: string;
+  validade: string;
+  dias: number;
+  quantidade: number;
+}
+
+export interface AlertasEstoque {
+  validade: AlertaValidade[];
+  reposicao: EstoqueItem[];
+}
+
+export interface EntradaPedido {
+  produtoId: number;
+  tipo?: 'ENTRADA' | 'AJUSTE_POSITIVO';
+  quantidade: number;
+  lote: string | null;
+  validade: string | null;
+  custoUnitario: number | null;
+  motivo: string | null;
+}
+
+export interface BaixaPedido {
+  produtoId: number;
+  quantidade: number;
+  tipo: 'AJUSTE_NEGATIVO' | 'PERDA';
+  loteId: number | null;
+  motivo: string;
+}
+
+export const NOME_MOVIMENTACAO: Record<TipoMovimentacao, string> = {
+  ENTRADA: 'Entrada',
+  AJUSTE_POSITIVO: 'Ajuste (+)',
+  AJUSTE_NEGATIVO: 'Ajuste (−)',
+  PERDA: 'Perda',
+};

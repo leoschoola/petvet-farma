@@ -18,6 +18,8 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -105,6 +107,19 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> tratarCorpoInvalido(HttpMessageNotReadableException exception,
                                                              HttpServletRequest request) {
         return responder(HttpStatus.BAD_REQUEST, "corpo da requisição inválido ou mal formatado", request);
+    }
+
+    // Upload maior que spring.servlet.multipart.max-file-size: o Spring recusa antes do controller.
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ErrorResponse> tratarUploadGrande(MaxUploadSizeExceededException exception,
+                                                            HttpServletRequest request) {
+        return responder(HttpStatus.CONTENT_TOO_LARGE, "arquivo grande demais", request);
+    }
+
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public ResponseEntity<ErrorResponse> tratarParteAusente(MissingServletRequestPartException exception,
+                                                            HttpServletRequest request) {
+        return responder(HttpStatus.BAD_REQUEST, "arquivo obrigatório ausente: " + exception.getRequestPartName(), request);
     }
 
     // Sem este handler, o Spring responderia em inglês ("Required parameter ... is not present").
