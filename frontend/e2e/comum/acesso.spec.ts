@@ -13,8 +13,8 @@ test.describe('Login e perfis', () => {
 
   test('cada perfil cai na sua tela inicial', async ({ page }) => {
     await entrar(page, 'dono@petvetfarma.dev');
-    await expect(page).toHaveURL(/\/equipe$/);
-    await expect(page.getByRole('heading', { name: 'Equipe', level: 1 })).toBeVisible();
+    await expect(page).toHaveURL(/\/painel$/);
+    await expect(page.getByRole('heading', { name: 'Painel', level: 1 })).toBeVisible();
     await page.getByRole('button', { name: 'Sair' }).click();
 
     await entrar(page, 'bruno@petvetfarma.dev');
@@ -89,6 +89,7 @@ test.describe('Balcão e equipe', () => {
     await entrar(page, 'dono@petvetfarma.dev');
     const id = sufixo();
     const nome = `Dr. Teste ${id}`;
+    await page.getByRole('link', { name: 'Equipe', exact: true }).click();
     await page.getByLabel('Nome').fill(nome);
     await page.getByLabel('Email').fill(`vet${id}@exemplo.com`);
     await page.getByLabel('Senha inicial').fill('senha-forte-1');

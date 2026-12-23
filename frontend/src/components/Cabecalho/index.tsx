@@ -27,11 +27,13 @@ const MENU: Record<Perfil, { para: string; texto: string }[]> = {
     { para: '/estoque', texto: 'Estoque' },
   ],
   DONO: [
+    { para: '/painel', texto: 'Painel' },
     { para: '/balcao', texto: 'Balcão' },
     { para: '/pedidos', texto: 'Pedidos' },
     { para: '/caixa', texto: 'Caixa' },
     { para: '/clientes', texto: 'Clientes' },
     { para: '/estoque', texto: 'Estoque' },
+    { para: '/retencao', texto: 'Retenção' },
     { para: '/exames', texto: 'Exames' },
     { para: '/equipe', texto: 'Equipe' },
   ],

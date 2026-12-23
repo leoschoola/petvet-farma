@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { buscarCep } from '../../api/cep';
 import type { Endereco } from '../../api/tipos';
 import { mascararCep } from '../../utils/formatacao';
@@ -15,6 +15,11 @@ export const ENDERECO_VAZIO: Endereco = {
 /** CEP preenche rua, bairro, cidade e UF; a pessoa só completa número e complemento. */
 export default function CamposEndereco({ valor, onChange }: Props) {
   const [aviso, setAviso] = useState('');
+  // A busca do CEP demora: quando ela volta, a pessoa pode já ter digitado o número. A ref traz o valor de agora.
+  const atual = useRef(valor);
+  useEffect(() => {
+    atual.current = valor;
+  }, [valor]);
   const mudar = (campo: keyof Endereco, v: string) => onChange({ ...valor, [campo]: v });
 
   async function aoMudarCep(digitado: string) {
@@ -23,7 +28,8 @@ export default function CamposEndereco({ valor, onChange }: Props) {
     setAviso('');
     if (cep.replace(/\D/g, '').length === 8) {
       const achado = await buscarCep(cep);
-      if (achado) onChange({ ...valor, cep, ...achado });
+      if (atual.current.cep !== cep) return; // trocou o CEP enquanto buscava
+      if (achado) onChange({ ...atual.current, ...achado });
       else setAviso('CEP não encontrado. Preencha o endereço à mão.');
     }
   }

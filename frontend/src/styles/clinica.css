@@ -191,6 +191,10 @@
   border-bottom: 1px solid var(--cor-borda);
 }
 
+.tabela td:not(:first-child) {
+  white-space: nowrap;
+}
+
 .tabela th:first-child,
 .tabela td:first-child {
   text-align: left;
