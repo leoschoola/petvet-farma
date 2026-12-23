@@ -27,7 +27,9 @@ export default function Modal({ titulo, aberto, onFechar, children }: Props) {
   }, [aberto]);
 
   return (
-    <dialog ref={ref} className="modal" aria-label={titulo} onClose={onFechar}>
+    // O evento "close" chega atrasado, também quando fomos nós que fechamos. Só o Esc (ainda aberto) avisa o pai:
+    // senão onFechar rodaria duas vezes e apagaria o que a pessoa já começou a digitar na tela de trás.
+    <dialog ref={ref} className="modal" aria-label={titulo} onClose={() => aberto && onFechar()}>
       <div className="modal__topo">
         <h2>{titulo}</h2>
         <button type="button" className="botao botao--texto" onClick={onFechar}>
