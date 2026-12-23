@@ -143,13 +143,19 @@ class RetencaoPainelIntegracaoTest extends IntegracaoBase {
                 values (?, 'V10', 'POLIVALENTE_CANINA', ?, ?, true, ?, now()) returning id""", Long.class, pet, hoje.minusDays(360), proxima, dono.getId());
     }
 
-    private void eutanasia(long pet) {
+    private void eutanasia(long pet, boolean assinada) {
         long termo = jdbc.queryForObject("""
                 insert into termo_consentimento (pet_id, tipo, procedimento, riscos, status, responsavel_nome, registrado_por, registrado_em)
                 values (?, 'EUTANASIA', 'x', 'x', 'ASSINADO', 'x', ?, now()) returning id""", Long.class, pet, dono.getId());
         jdbc.update("""
                 insert into atendimento (pet_id, veterinario_id, tipo, status, termo_id, iniciado_em, atualizado_em)
                 values (?, ?, 'EUTANASIA', 'RASCUNHO', ?, ?, now())""", pet, dono.getId(), termo, hoje.minusDays(35).atTime(10, 0));
+        if (assinada) {
+            jdbc.update("""
+                    update atendimento set status = 'ASSINADO', assinado_em = now(), crmv_assinatura = 'x', queixa = 'x', avaliacao = 'x',
+                           plano = 'x', proximos_passos = 'x', paciente_nome = 'x', paciente_descricao = 'x', tutor_nome = 'x'
+                    where pet_id = ?""", pet);
+        }
     }
 
     // ------------------------------------------------------------------ outbox
@@ -178,8 +184,8 @@ class RetencaoPainelIntegracaoTest extends IntegracaoBase {
     void enviaUmaVezEComOCodigoDoPais() {
         enfileirar(cliente, "t:ok");
 
-        assertThat(envioService.enviarLote()).isEqualTo(1);
-        assertThat(envioService.enviarLote()).isZero();
+        assertThat(envioService.enviarPendentes()).isEqualTo(1);
+        assertThat(envioService.enviarPendentes()).isZero();
 
         verify(whatsApp, times(1)).enviar("5511900001234", "oi", "t:ok");
         assertThat(mensagem("t:ok").getStatus()).isEqualTo(StatusMensagem.ENVIADA);
@@ -190,12 +196,12 @@ class RetencaoPainelIntegracaoTest extends IntegracaoBase {
         enfileirar(cliente, "t:queda");
         doThrow(new IllegalStateException("fora do ar")).doCallRealMethod().when(whatsApp).enviar(any(), any(), eq("t:queda"));
 
-        envioService.enviarLote();
+        envioService.enviarPendentes();
         assertThat(mensagem("t:queda").getStatus()).isEqualTo(StatusMensagem.PENDENTE);
-        assertThat(envioService.enviarLote()).as("espera antes de tentar de novo").isZero();
+        assertThat(envioService.enviarPendentes()).as("espera antes de tentar de novo").isZero();
 
         jdbc.update("update mensagem set proxima_tentativa_em = criado_em");
-        envioService.enviarLote();
+        envioService.enviarPendentes();
         assertThat(mensagem("t:queda").getStatus()).isEqualTo(StatusMensagem.ENVIADA);
         assertThat(mensagem("t:queda").getTentativas()).isEqualTo(2);
     }
@@ -205,7 +211,7 @@ class RetencaoPainelIntegracaoTest extends IntegracaoBase {
         enfileirar(cliente, "t:saiu");
         jdbc.update("update cliente set consentimento_whatsapp = false where id = ?", cliente.getId());
 
-        envioService.enviarLote();
+        envioService.enviarPendentes();
 
         verify(whatsApp, never()).enviar(any(), any(), eq("t:saiu"));
         assertThat(mensagem("t:saiu").getStatus()).isEqualTo(StatusMensagem.CANCELADA);
@@ -232,9 +238,9 @@ class RetencaoPainelIntegracaoTest extends IntegracaoBase {
     @Test
     void respostaAtrasadaNaoMexeNoQueOutraRodadaJaPegou() {
         enfileirar(cliente, "t:lenta");
-        MensagemService.Envio primeira = mensagemService.reservar(10).getFirst();
+        MensagemService.Envio primeira = mensagemService.reservarProxima().orElseThrow();
         jdbc.update("update mensagem set proxima_tentativa_em = criado_em"); // o processo sumiu: a reserva venceu
-        MensagemService.Envio segunda = mensagemService.reservar(10).getFirst();
+        MensagemService.Envio segunda = mensagemService.reservarProxima().orElseThrow();
 
         mensagemService.tentarDepois(primeira);
         assertThat(mensagem("t:lenta").getStatus()).isEqualTo(StatusMensagem.ENVIANDO);
@@ -256,7 +262,7 @@ class RetencaoPainelIntegracaoTest extends IntegracaoBase {
     void donoReenviaOQueFalhou() throws Exception {
         enfileirar(cliente, "t:num");
         jdbc.update("update cliente set telefone = '11900000000' where id = ?", cliente.getId());
-        envioService.enviarLote();
+        envioService.enviarPendentes();
         long id = mensagem("t:num").getId();
         ler(dono, "/retencao/mensagens?status=FALHOU").andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1))).andExpect(jsonPath("$[0].motivo").value("o número não recebe WhatsApp"));
@@ -336,13 +342,36 @@ class RetencaoPainelIntegracaoTest extends IntegracaoBase {
     void ninguemRecebeMensagemSobreUmPetQueMorreu() throws Exception {
         long thor = pet(cliente, "Thor");
         vacina(thor, hoje.plusDays(3));
-        eutanasia(thor); // há 35 dias: seria um "cliente sumido"
+        eutanasia(thor, true); // há 35 dias: seria um "cliente sumido"
 
         retencaoService.enfileirarLembretesDeVacina();
         retencaoService.enfileirarConvites();
 
         assertThat(jdbc.queryForObject("select count(*) from mensagem where cliente_id = ?", Long.class, cliente.getId())).isZero();
         ler(dono, "/retencao/sumidos").andExpect(jsonPath("$[*].clienteId", not(hasItem(cliente.getId().intValue()))));
+    }
+
+    @Test
+    void rascunhoDeEutanasiaNaoTiraOPetDosLembretes() {
+        long thor = pet(cliente, "Thor");
+        long dose = vacina(thor, hoje.plusDays(3));
+        eutanasia(thor, false); // aberto por engano, ou o tutor desistiu
+
+        retencaoService.enfileirarLembretesDeVacina();
+
+        assertThat(mensagemRepository.findByChave("vacina:" + dose)).isPresent();
+    }
+
+    @Test
+    void conviteCanceladoNaoContaComoAvisado() throws Exception {
+        visitou(cliente, 31);
+        String url = "/retencao/sumidos/" + cliente.getId() + "/mensagem";
+        chamar(HttpMethod.POST, dono, url, null).andExpect(status().isCreated());
+        jdbc.update("update mensagem set status = 'CANCELADA', motivo = 'x'");
+
+        ler(dono, "/retencao/sumidos").andExpect(jsonPath("$[?(@.clienteId == %d)].avisado".formatted(cliente.getId()), hasItem(false)));
+        chamar(HttpMethod.POST, dono, url, null).andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("PENDENTE"));
+        assertThat(mensagemRepository.count()).isEqualTo(1);
     }
 
     // ------------------------------------------------------------------ painel

@@ -9,6 +9,8 @@ public record MensagemDTO(
         Long id, Long clienteId, String cliente, TipoMensagem tipo, String texto, StatusMensagem status, int tentativas,
         /** Por que falhou ou foi cancelada. */
         String motivo,
-        LocalDateTime criadoEm, LocalDateTime enviadaEm
+        LocalDateTime criadoEm, LocalDateTime enviadaEm,
+        /** Falhou e ainda está no prazo. */
+        boolean podeReenviar
 ) {
 }

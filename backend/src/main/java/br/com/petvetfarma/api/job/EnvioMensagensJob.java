@@ -13,9 +13,6 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "app.jobs.ativos", havingValue = "true")
 public class EnvioMensagensJob {
 
-    /** Teto por rodada, para uma fila enorme não prender o agendador. */
-    private static final int LOTES_POR_RODADA = 10;
-
     private final EnvioMensagensService envioMensagensService;
 
     public EnvioMensagensJob(EnvioMensagensService envioMensagensService) {
@@ -24,8 +21,6 @@ public class EnvioMensagensJob {
 
     @Scheduled(fixedDelay = 30_000, initialDelay = 10_000)
     public void executar() {
-        for (int i = 0; i < LOTES_POR_RODADA && envioMensagensService.enviarLote() > 0; i++) {
-            // segue para o próximo lote
-        }
+        envioMensagensService.enviarPendentes();
     }
 }

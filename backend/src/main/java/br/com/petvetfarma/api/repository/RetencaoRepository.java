@@ -20,7 +20,7 @@ public class RetencaoRepository {
             from visita_cliente v join cliente c on c.id = v.cliente_id
             where (not exists (select 1 from pet p where p.cliente_id = c.id)
                    or exists (select 1 from pet p where p.cliente_id = c.id and p.ativo
-                              and not exists (select 1 from atendimento a where a.pet_id = p.id and a.tipo = 'EUTANASIA')))
+                              and not exists (select 1 from atendimento a where a.pet_id = p.id and a.tipo = 'EUTANASIA' and a.status = 'ASSINADO')))
             """;
 
     private final JdbcClient jdbc;
@@ -37,6 +37,11 @@ public class RetencaoRepository {
     public List<Ausencia> semVisitaDesde(LocalDateTime ate, int limite) {
         return jdbc.sql(SQL + " group by c.id having max(v.quando) < :ate order by max(v.quando) desc, c.id limit :limite")
                 .param("ate", ate).param("limite", limite).query(Ausencia.class).list();
+    }
+
+    public long contarSemVisitaDesde(LocalDateTime ate) {
+        return jdbc.sql("select count(*) from (" + SQL + " group by c.id having max(v.quando) < :ate) sumidos")
+                .param("ate", ate).query(Long.class).single();
     }
 
     public Optional<Ausencia> doCliente(Long clienteId) {

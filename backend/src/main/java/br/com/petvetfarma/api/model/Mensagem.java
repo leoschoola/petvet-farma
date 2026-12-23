@@ -125,16 +125,23 @@ public class Mensagem {
         encerrar(StatusMensagem.FALHOU, motivo);
     }
 
-    /** O dono pediu para tentar de novo (ex.: depois de corrigir o telefone). */
+    /** Falhou, mas o texto ainda faz sentido: "saiu para entrega" de anteontem não pode sair hoje. */
+    public boolean podeReabrir(LocalDateTime agora) {
+        return status == StatusMensagem.FALHOU && !agora.isAfter(expiraEm);
+    }
+
+    /** O dono pediu para tentar de novo (ex.: depois de corrigir o telefone). O prazo original continua valendo. */
     public void reabrir(LocalDateTime agora) {
         if (status != StatusMensagem.FALHOU) {
             throw new RegraNegocioException("só dá para reenviar mensagem que falhou");
+        }
+        if (!podeReabrir(agora)) {
+            throw new RegraNegocioException("esta mensagem já passou da hora de avisar");
         }
         this.status = StatusMensagem.PENDENTE;
         this.tentativas = 0;
         this.motivo = null;
         this.proximaTentativaEm = agora;
-        this.expiraEm = agora.plus(tipo.getValidade());
     }
 
     private void encerrar(StatusMensagem fim, String motivo) {

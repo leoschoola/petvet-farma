@@ -2,7 +2,6 @@ package br.com.petvetfarma.api.porta;
 
 import br.com.petvetfarma.api.model.Notificacao;
 import br.com.petvetfarma.api.model.Pedido;
-import br.com.petvetfarma.api.model.TipoMensagem;
 import br.com.petvetfarma.api.model.Usuario;
 import br.com.petvetfarma.api.repository.NotificacaoRepository;
 import br.com.petvetfarma.api.service.MensagemService;
@@ -33,7 +32,6 @@ public class NotificadorDePedidos implements Notificador {
         if (destinatario != null) { // cliente sem login não tem onde ver o aviso do app
             repository.save(new Notificacao(destinatario, texto, pedido, LocalDateTime.now(relogio)));
         }
-        mensagemService.enfileirar(pedido.getCliente(), TipoMensagem.PEDIDO,
-                "pedido:" + pedido.getId() + ":" + pedido.getStatus(), "PetVet Farma: " + texto);
+        mensagemService.enfileirarAvisoDePedido(pedido, "PetVet Farma: " + texto);
     }
 }

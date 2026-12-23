@@ -9,13 +9,13 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDateTime;
-import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -36,13 +36,14 @@ class EnvioMensagensServiceTest {
         MensagemService.Envio ok = envio(1);
         MensagemService.Envio semRede = envio(2);
         MensagemService.Envio numeroErrado = envio(3);
-        when(mensagemService.reservar(anyInt())).thenReturn(List.of(semRede, numeroErrado, ok));
+        when(mensagemService.reservarProxima())
+                .thenReturn(Optional.of(semRede), Optional.of(numeroErrado), Optional.of(ok), Optional.empty());
         doThrow(new IllegalStateException("fora do ar")).when(whatsApp).enviar(any(), any(), eq("chave:2"));
         doThrow(new NumeroInvalidoException()).when(whatsApp).enviar(any(), any(), eq("chave:3"));
 
-        assertThat(service.enviarLote()).isEqualTo(3);
+        assertThat(service.enviarPendentes()).isEqualTo(3);
 
-        verify(mensagemService).reservar(EnvioMensagensService.LOTE);
+        verify(mensagemService, times(4)).reservarProxima();
         verify(mensagemService).tentarDepois(semRede);
         verify(mensagemService).falhar(eq(numeroErrado), any());
         verify(mensagemService).confirmar(ok);

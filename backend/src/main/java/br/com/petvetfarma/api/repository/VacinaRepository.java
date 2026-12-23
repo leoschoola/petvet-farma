@@ -24,7 +24,8 @@ public interface VacinaRepository extends JpaRepository<VacinaAplicada, Long> {
     @Query("""
             select v from VacinaAplicada v
             where v.proximaDose is not null and v.proximaDose <= :ate and v.pet.ativo = true
-              and not exists (select 1 from Atendimento e where e.pet = v.pet and e.tipo = TipoAtendimento.EUTANASIA)
+              and not exists (select 1 from Atendimento e where e.pet = v.pet and e.tipo = TipoAtendimento.EUTANASIA
+                              and e.status = StatusAtendimento.ASSINADO)
               and not exists (select 1 from VacinaAnulacao a where a.vacinaId = v.id)
               and not exists (select 1 from VacinaAplicada w where w.pet = v.pet and w.grupo = v.grupo
                               and not exists (select 1 from VacinaAnulacao b where b.vacinaId = w.id)

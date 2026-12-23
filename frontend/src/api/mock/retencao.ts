@@ -29,7 +29,10 @@ export interface FerramentasRetencao extends FerramentasBalcao {
 const CORTES = [30, 60, 90];
 const FOLGA_DO_CORTE = 7;
 const MINUTO = 60_000;
-const VALIDADE: Record<TipoMensagem, number> = { PEDIDO: 2 * 60 * MINUTO, VACINA: 48 * 60 * MINUTO, SUMIDO: 48 * 60 * MINUTO };
+const VALIDADE: Record<TipoMensagem, number> = {
+  PEDIDO: 2 * 60 * MINUTO, RESERVA: 48 * 60 * MINUTO, VACINA: 48 * 60 * MINUTO, SUMIDO: 48 * 60 * MINUTO,
+};
+const DIAS_DE_FALHA = 7;
 const SAIR = ' Não quer mais receber? Desative em Minha conta ou avise na loja.';
 
 /** Mesmos prefixos de CEP da migração V5 (~3 km da loja). */
@@ -97,10 +100,18 @@ export function semearMovimento(db: Db): void {
 
 // ---------- fila (outbox) ----------
 
+const venceu = (m: MensagemDb) => Date.now() - Date.parse(m.criadoEm) > VALIDADE[m.tipo];
+/** O aviso nunca chegou e já foi encerrado: pode voltar para a fila. */
+const podeVoltar = (m: MensagemDb) => m.status === 'CANCELADA' || (m.status === 'FALHOU' && venceu(m));
+
 /** Como o MensagemService.enfileirar: sem consentimento não entra, e a mesma chave entra uma vez só. */
 export function enfileirar(db: Db, clienteId: number, tipo: TipoMensagem, chave: string, conteudo: string): MensagemDb | null {
   const cliente = db.clientes.find((c) => c.id === clienteId);
-  if (!cliente?.consentimentoWhatsapp || db.mensagens.some((m) => m.chave === chave)) return null;
+  const existente = db.mensagens.find((m) => m.chave === chave);
+  if (!cliente?.consentimentoWhatsapp || (existente && !podeVoltar(existente))) return null;
+  if (existente) {
+    return Object.assign(existente, { texto: conteudo, status: 'PENDENTE', tentativas: 0, motivo: null, criadoEm: new Date().toISOString() });
+  }
   const nova: MensagemDb = { id: proximoId(db.mensagens), clienteId, tipo, chave, texto: conteudo, status: 'PENDENTE', tentativas: 0,
     motivo: null, criadoEm: new Date().toISOString(), enviadaEm: null };
   db.mensagens.push(nova);
@@ -110,16 +121,19 @@ export function enfileirar(db: Db, clienteId: number, tipo: TipoMensagem, chave:
 /** Aviso do pedido também vai para a fila do WhatsApp (NotificadorDePedidos). */
 export function avisarPorWhatsapp(db: Db, pedidoId: number, conteudo: string): void {
   const p = db.pedidos.find((x) => x.id === pedidoId);
-  if (p) enfileirar(db, p.clienteId, 'PEDIDO', `pedido:${p.id}:${p.status}`, `PetVet Farma: ${conteudo}`);
+  if (!p) return;
+  const prefixo = `pedido:${p.id}:`;
+  db.mensagens.filter((m) => m.chave.startsWith(prefixo) && m.status === 'PENDENTE')
+    .forEach((m) => Object.assign(m, { status: 'CANCELADA', motivo: 'um aviso mais novo tomou o lugar' }));
+  enfileirar(db, p.clienteId, p.status === 'EXPIRADO' ? 'RESERVA' : 'PEDIDO', prefixo + p.status, `PetVet Farma: ${conteudo}`);
 }
 
 /** O envio fake: confere o consentimento de novo, e telefone terminado em 0000 simula número inválido. */
 function enviarPendentes(db: Db): void {
-  const agora = Date.now();
   for (const m of db.mensagens.filter((x) => x.status === 'PENDENTE')) {
     const cliente = db.clientes.find((c) => c.id === m.clienteId)!;
     if (!cliente.consentimentoWhatsapp) Object.assign(m, { status: 'CANCELADA', motivo: 'o cliente não aceita mais mensagens' });
-    else if (agora - Date.parse(m.criadoEm) > VALIDADE[m.tipo]) Object.assign(m, { status: 'CANCELADA', motivo: 'passou da hora de avisar' });
+    else if (venceu(m)) Object.assign(m, { status: 'CANCELADA', motivo: 'passou da hora de avisar' });
     else if (cliente.telefone.endsWith('0000')) {
       Object.assign(m, { status: 'FALHOU', tentativas: m.tentativas + 1, motivo: 'o número não recebe WhatsApp' });
     } else Object.assign(m, { status: 'ENVIADA', tentativas: m.tentativas + 1, enviadaEm: new Date().toISOString() });
@@ -140,7 +154,7 @@ function ausencias(db: Db): Ausencia[] {
     .forEach((p) => visitou(p.clienteId, p.eventos.find((e) => e.status === 'RETIRADO')?.em ?? p.criadoEm));
   db.atendimentos.forEach((a) => visitou(db.pets.find((p) => p.id === a.petId)?.clienteId, a.iniciadoEm));
   // Quem só tinha pets que se foram fica de fora.
-  const vivo = (p: PetBase) => p.ativo && !db.atendimentos.some((a) => a.petId === p.id && a.tipo === 'EUTANASIA');
+  const vivo = (p: PetBase) => p.ativo && !db.atendimentos.some((a) => a.petId === p.id && a.tipo === 'EUTANASIA' && a.status === 'ASSINADO');
   return db.clientes.flatMap((cliente) => {
     const ultima = visitas.get(cliente.id);
     const pets = db.pets.filter((p) => p.clienteId === cliente.id);
@@ -246,7 +260,7 @@ async function painel(db: Db, de: string, ate: string, f: FerramentasRetencao) {
       retiradasHoje: db.pedidos.filter((p) => p.status === 'RESERVADO' && p.dataRetirada === hojeIso()).length,
       reposicao: alertas?.reposicao ?? [], vacinasVencendo: vacinas?.length ?? 0,
       clientesSumidos: ausencias(db).filter((a) => a.dias >= 30).length,
-      mensagensComFalha: db.mensagens.filter((m) => m.status === 'FALHOU').length,
+      mensagensComFalha: db.mensagens.filter((m) => m.status === 'FALHOU' && diaDe(m.criadoEm) >= somarDias(hojeIso(), -DIAS_DE_FALHA)).length,
     },
   };
 }
@@ -257,7 +271,8 @@ export async function rotearRetencao(db: Db, metodo: string, caminho: string, bu
   corpo: Record<string, unknown>, f: FerramentasRetencao): Promise<Response | null> {
   let m: RegExpMatchArray | null;
   const mensagemDto = (x: MensagemDb) => ({ id: x.id, clienteId: x.clienteId, cliente: f.nomeCliente(x.clienteId) ?? '', tipo: x.tipo,
-    texto: x.texto, status: x.status, tentativas: x.tentativas, motivo: x.motivo, criadoEm: x.criadoEm, enviadaEm: x.enviadaEm });
+    texto: x.texto, status: x.status, tentativas: x.tentativas, motivo: x.motivo, criadoEm: x.criadoEm, enviadaEm: x.enviadaEm,
+    podeReenviar: x.status === 'FALHOU' && !venceu(x) });
 
   if (caminho === '/painel' && metodo === 'GET') {
     const de = busca.get('de') ?? '';
@@ -276,7 +291,7 @@ export async function rotearRetencao(db: Db, metodo: string, caminho: string, bu
     if (!CORTES.includes(dias)) throw f.erro(422, 'escolha 30, 60 ou 90 dias');
     return f.json(200, ausencias(db).filter((a) => a.dias >= dias).map((a) => ({
       clienteId: a.cliente.id, cliente: a.cliente.nome, telefone: a.cliente.telefone, ultimaVisita: a.ultima, dias: a.dias,
-      aceitaWhatsapp: a.cliente.consentimentoWhatsapp, avisado: db.mensagens.some((x) => x.chave === a.chave), mensagem: convite(a),
+      aceitaWhatsapp: a.cliente.consentimentoWhatsapp, avisado: db.mensagens.some((x) => x.chave === a.chave && !podeVoltar(x)), mensagem: convite(a),
     })));
   }
   if ((m = caminho.match(/^\/retencao\/sumidos\/(\d+)\/mensagem$/)) && metodo === 'POST') {
@@ -308,6 +323,7 @@ export async function rotearRetencao(db: Db, metodo: string, caminho: string, bu
     const alvo = db.mensagens.find((x) => x.id === Number(m![1]));
     if (!alvo) throw f.erro(404, 'mensagem não encontrada');
     if (alvo.status !== 'FALHOU') throw f.erro(422, 'só dá para reenviar mensagem que falhou');
+    if (venceu(alvo)) throw f.erro(422, 'esta mensagem já passou da hora de avisar');
     Object.assign(alvo, { status: 'PENDENTE', tentativas: 0, motivo: null });
     f.salvar();
     return f.json(200, mensagemDto(alvo));

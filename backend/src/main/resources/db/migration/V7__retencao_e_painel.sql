@@ -19,7 +19,7 @@ CREATE TABLE mensagem (
     criado_em            TIMESTAMP    NOT NULL,
     enviada_em           TIMESTAMP,
     CONSTRAINT mensagem_chave_unica UNIQUE (chave),
-    CONSTRAINT mensagem_tipo CHECK (tipo IN ('PEDIDO', 'VACINA', 'SUMIDO')),
+    CONSTRAINT mensagem_tipo CHECK (tipo IN ('PEDIDO', 'RESERVA', 'VACINA', 'SUMIDO')),
     CONSTRAINT mensagem_status CHECK (status IN ('PENDENTE', 'ENVIANDO', 'ENVIADA', 'FALHOU', 'CANCELADA')),
     CONSTRAINT mensagem_enviada_com_data CHECK ((status = 'ENVIADA') = (enviada_em IS NOT NULL)),
     CONSTRAINT mensagem_motivo CHECK (status NOT IN ('FALHOU', 'CANCELADA') OR motivo IS NOT NULL)

@@ -17,7 +17,7 @@ DO $$
 DECLARE
     v_bruno BIGINT; v_dono BIGINT; v_dia INT; v_n INT; v_i INT; v_quando TIMESTAMP;
     v_caixa BIGINT; v_venda BIGINT; v_lote BIGINT; v_dinheiro NUMERIC(12,2); v_cliente BIGINT;
-    v_produto RECORD; v_total NUMERIC(12,2); v_forma TEXT; v_taxa NUMERIC(5,2);
+    v_produto RECORD; v_itens INT; v_total NUMERIC(12,2); v_forma TEXT; v_taxa NUMERIC(5,2);
 BEGIN
     IF EXISTS (SELECT 1 FROM lote WHERE codigo = 'DEMO-HIST') THEN
         RETURN; -- já carregado
@@ -37,6 +37,12 @@ BEGIN
         (5, 'Coleira ajustável tamanho M', 1, NULL)
     ) AS v(ordem, nome, qtd, custo) JOIN produto p ON p.nome = v.nome;
 
+    -- Banco já em uso pode ter renomeado algum produto da demo: usa os que achar.
+    SELECT COUNT(*) INTO v_itens FROM demo_item;
+    IF v_itens = 0 THEN
+        RETURN;
+    END IF;
+
     INSERT INTO lote (produto_id, codigo, validade, quantidade_atual, criado_em)
     SELECT id, 'DEMO-HIST', CASE WHEN ordem = 4 THEN CURRENT_DATE + 300 END, 0, NOW() - INTERVAL '101 days' FROM demo_item;
 
@@ -49,7 +55,7 @@ BEGIN
         v_dinheiro := 0;
         v_n := CASE WHEN v_dia > 40 THEN 1 ELSE 2 + (v_dia * 7) % 4 END;
         FOR v_i IN 1..v_n LOOP
-            SELECT * INTO v_produto FROM demo_item WHERE ordem = (v_dia * 5 + v_i * 7) % 6;
+            SELECT * INTO v_produto FROM demo_item ORDER BY ordem LIMIT 1 OFFSET (v_dia * 5 + v_i * 7) % v_itens;
             v_total := ROUND(v_produto.preco * v_produto.qtd / CASE WHEN v_produto.tipo_venda = 'GRANEL' THEN 1000 ELSE 1 END, 2);
             v_forma := (ARRAY['PIX', 'DINHEIRO', 'DEBITO', 'CREDITO'])[1 + (v_dia + v_i) % 4];
             v_taxa := CASE v_forma WHEN 'DEBITO' THEN 1.99 WHEN 'CREDITO' THEN 3.49 ELSE 0 END;

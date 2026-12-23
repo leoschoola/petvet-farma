@@ -60,10 +60,11 @@ class MensagemTest {
 
         mensagem.reservarParaEnvio(AGORA);
         mensagem.falharDeVez("número inválido");
-        mensagem.reabrir(AGORA.plusDays(5));
+        assertThatThrownBy(() -> mensagem.reabrir(AGORA.plusDays(5))).as("texto velho").isInstanceOf(RegraNegocioException.class);
+        mensagem.reabrir(AGORA.plusDays(1));
 
         assertThat(mensagem.getStatus()).isEqualTo(StatusMensagem.PENDENTE);
         assertThat(mensagem.getTentativas()).isZero();
-        assertThat(mensagem.reservarParaEnvio(AGORA.plusDays(5))).isTrue();
+        assertThat(mensagem.reservarParaEnvio(AGORA.plusDays(1))).isTrue();
     }
 }

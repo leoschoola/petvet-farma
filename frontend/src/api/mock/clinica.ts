@@ -484,7 +484,7 @@ export async function rotearClinica(db: Db, metodo: string, caminho: string, bus
     const ate = somarDias(hojeIso(), dias);
     return f.json(200, db.vacinas
       .filter((v) => v.proximaDose && v.proximaDose <= ate && petDe(v.petId).ativo)
-      .filter((v) => !db.atendimentos.some((a) => a.petId === v.petId && a.tipo === 'EUTANASIA'))
+      .filter((v) => !db.atendimentos.some((a) => a.petId === v.petId && a.tipo === 'EUTANASIA' && a.status === 'ASSINADO'))
       // Só a dose vigente de cada grupo conta (os "not exists" da consulta da API).
       .filter(vigente)
       .sort((a, b) => (a.proximaDose as string).localeCompare(b.proximaDose as string) || a.id - b.id)

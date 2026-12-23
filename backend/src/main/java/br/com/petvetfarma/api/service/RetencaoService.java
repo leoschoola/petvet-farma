@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -65,14 +66,21 @@ public class RetencaoService {
         if (!CORTES.contains(dias)) {
             throw new RegraNegocioException("escolha 30, 60 ou 90 dias");
         }
-        List<Ausencia> ausencias = retencaoRepository.semVisitaDesde(hoje().minusDays(dias - 1L).atStartOfDay(), LIMITE);
+        List<Ausencia> ausencias = retencaoRepository.semVisitaDesde(limiteDe(dias), LIMITE);
         Map<Long, Cliente> clientes = clientesDe(ausencias);
-        Set<String> avisados = mensagemRepository.chavesExistentes(ausencias.stream().map(this::chave).toList());
+        Set<String> avisados = mensagemRepository.chavesAtivas(ausencias.stream().map(this::chave).toList(),
+                LocalDateTime.now(relogio));
         return ausencias.stream().map(a -> {
             Cliente c = clientes.get(a.clienteId());
             return new ClienteSumidoDTO(c.getId(), c.getNome(), c.getTelefone(), a.ultimaVisita().toLocalDate(), dias(a),
                     c.isConsentimentoWhatsapp(), avisados.contains(chave(a)), convite(c, a));
         }).toList();
+    }
+
+    /** Para o painel: a lista é cortada em {@value #LIMITE}, o total não. */
+    @Transactional(readOnly = true)
+    public long contarSumidos() {
+        return retencaoRepository.contarSemVisitaDesde(limiteDe(CORTES.getFirst()));
     }
 
     /** O dono escolheu escrever para um cliente. Vale a mesma chave do job: ninguém recebe o convite duas vezes. */
@@ -90,7 +98,7 @@ public class RetencaoService {
             throw new ConflitoException("este cliente já recebeu o convite desta fase");
         }
         Mensagem m = mensagemRepository.findByChave(chave).orElseThrow();
-        return MensagemService.paraDto(m);
+        return mensagemService.paraDto(m);
     }
 
     /** Job diário: doses que vencem de hoje a 7 dias. A chave é a dose, então rodar todo dia avisa uma vez só. */
@@ -117,7 +125,7 @@ public class RetencaoService {
     @Transactional
     public int enfileirarConvites() {
         List<Ausencia> ausencias = retencaoRepository
-                .semVisitaDesde(hoje().minusDays(CORTES.getFirst() - 1L).atStartOfDay(), Integer.MAX_VALUE).stream()
+                .semVisitaDesde(limiteDe(CORTES.getFirst()), Integer.MAX_VALUE).stream()
                 .filter(a -> dias(a) - corte(a) < FOLGA_DO_CORTE).toList();
         Map<Long, Cliente> clientes = clientesDe(ausencias);
         int novas = 0;
@@ -163,6 +171,11 @@ public class RetencaoService {
 
     private static String primeiroNome(Cliente c) {
         return c.getNome().trim().split("\\s+")[0];
+    }
+
+    /** Quem não vem há N dias fez a última visita antes deste instante. */
+    private LocalDateTime limiteDe(int dias) {
+        return hoje().minusDays(dias - 1L).atStartOfDay();
     }
 
     private LocalDate hoje() {

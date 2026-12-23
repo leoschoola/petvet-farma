@@ -4,7 +4,9 @@ import br.com.petvetfarma.api.dto.MensagemDTO;
 import br.com.petvetfarma.api.exception.RecursoNaoEncontradoException;
 import br.com.petvetfarma.api.model.Cliente;
 import br.com.petvetfarma.api.model.Mensagem;
+import br.com.petvetfarma.api.model.Pedido;
 import br.com.petvetfarma.api.model.StatusMensagem;
+import br.com.petvetfarma.api.model.StatusPedido;
 import br.com.petvetfarma.api.model.TipoMensagem;
 import br.com.petvetfarma.api.repository.MensagemRepository;
 import org.springframework.data.domain.PageRequest;
@@ -15,8 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Consumer;
 
 /** A fila de mensagens. Cada método é uma transação curta; nenhuma delas fala com o WhatsApp. */
@@ -55,17 +57,33 @@ public class MensagemService {
         return repository.enfileirar(cliente.getId(), tipo.name(), chave, texto, agora, agora.plus(tipo.getValidade())) == 1;
     }
 
-    /** Reserva um lote para este processo enviar. A trava acaba no commit; quem protege depois é o status ENVIANDO. */
+    /** Aviso do pedido. O mais novo substitui os que ainda não saíram, para o cliente não receber fora de ordem. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void enfileirarAvisoDePedido(Pedido pedido, String texto) {
+        String prefixo = "pedido:" + pedido.getId() + ":";
+        repository.cancelarPendentes(prefixo);
+        TipoMensagem tipo = pedido.getStatus() == StatusPedido.EXPIRADO ? TipoMensagem.RESERVA : TipoMensagem.PEDIDO;
+        enfileirar(pedido.getCliente(), tipo, prefixo + pedido.getStatus(), texto);
+    }
+
+    /**
+     * Reserva a próxima mensagem para este processo enviar. Uma por vez: com um lote inteiro e um WhatsApp lento, a
+     * reserva das últimas venceria antes da vez delas. A trava acaba no commit; depois, quem protege é o status ENVIANDO.
+     */
     @Transactional
-    public List<Envio> reservar(int limite) {
+    public Optional<Envio> reservarProxima() {
         LocalDateTime agora = agora();
-        List<Envio> envios = new ArrayList<>();
-        for (Mensagem m : repository.travarProximas(agora, horarioComercial(agora), limite)) {
-            if (m.reservarParaEnvio(agora)) {
-                envios.add(new Envio(m.getId(), m.getTentativas(), "55" + m.getCliente().getTelefone(), m.getTexto(), m.getChave()));
+        while (true) {
+            List<Mensagem> proxima = repository.travarProximas(agora, horarioComercial(agora), 1);
+            if (proxima.isEmpty()) {
+                return Optional.empty();
             }
+            Mensagem m = proxima.getFirst();
+            if (m.reservarParaEnvio(agora)) {
+                return Optional.of(new Envio(m.getId(), m.getTentativas(), "55" + m.getCliente().getTelefone(), m.getTexto(), m.getChave()));
+            }
+            // não era para enviar (venceu, sem consentimento): já foi encerrada e sai da fila; olha a seguinte
         }
-        return envios;
     }
 
     @Transactional
@@ -87,7 +105,7 @@ public class MensagemService {
     public List<MensagemDTO> listar(StatusMensagem status) {
         PageRequest pagina = PageRequest.of(0, LISTA);
         return (status == null ? repository.findAllByOrderByCriadoEmDescIdDesc(pagina)
-                : repository.findByStatusOrderByCriadoEmDescIdDesc(status, pagina)).stream().map(MensagemService::paraDto).toList();
+                : repository.findByStatusOrderByCriadoEmDescIdDesc(status, pagina)).stream().map(this::paraDto).toList();
     }
 
     @Transactional
@@ -108,9 +126,9 @@ public class MensagemService {
         return agora.getDayOfWeek() != DayOfWeek.SUNDAY && agora.getHour() >= ABRE && agora.getHour() < FECHA;
     }
 
-    static MensagemDTO paraDto(Mensagem m) {
+    MensagemDTO paraDto(Mensagem m) {
         return new MensagemDTO(m.getId(), m.getCliente().getId(), m.getCliente().getNome(), m.getTipo(), m.getTexto(),
-                m.getStatus(), m.getTentativas(), m.getMotivo(), m.getCriadoEm(), m.getEnviadaEm());
+                m.getStatus(), m.getTentativas(), m.getMotivo(), m.getCriadoEm(), m.getEnviadaEm(), m.podeReabrir(agora()));
     }
 
     private LocalDateTime agora() {

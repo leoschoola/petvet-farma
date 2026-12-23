@@ -6,7 +6,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
-import java.util.List;
+import java.util.Optional;
 
 /**
  * Leva a fila até o WhatsApp. De propósito sem {@code @Transactional}: a chamada externa pode demorar, e uma
@@ -17,7 +17,8 @@ import java.util.List;
 public class EnvioMensagensService {
 
     private static final Logger log = LoggerFactory.getLogger(EnvioMensagensService.class);
-    static final int LOTE = 20;
+    /** Teto por rodada, para uma fila enorme não prender o agendador. */
+    static final int MAX_POR_RODADA = 200;
 
     private final MensagemService mensagemService;
     private final MensageiroWhatsApp whatsApp;
@@ -27,13 +28,18 @@ public class EnvioMensagensService {
         this.whatsApp = whatsApp;
     }
 
-    /** @return quantas mensagens foram reservadas nesta rodada (0 = fila vazia) */
-    public int enviarLote() {
-        List<MensagemService.Envio> lote = mensagemService.reservar(LOTE);
-        for (MensagemService.Envio envio : lote) {
-            enviar(envio);
+    /** @return quantas mensagens foram tratadas nesta rodada */
+    public int enviarPendentes() {
+        int tratadas = 0;
+        while (tratadas < MAX_POR_RODADA) {
+            Optional<MensagemService.Envio> envio = mensagemService.reservarProxima();
+            if (envio.isEmpty()) {
+                break;
+            }
+            enviar(envio.get());
+            tratadas++;
         }
-        return lote.size();
+        return tratadas;
     }
 
     private void enviar(MensagemService.Envio envio) {

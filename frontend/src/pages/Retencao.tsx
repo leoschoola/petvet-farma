@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { mensagemDeErro } from '../api/config';
 import { clientesSumidos, convidarCliente, listarMensagens, reenviarMensagem } from '../api/retencao';
 import type { ClienteSumido, Mensagem, StatusMensagem, TipoMensagem } from '../api/tipos';
@@ -6,7 +6,9 @@ import { formatarData, formatarDia, formatarTelefone } from '../utils/formatacao
 import { linkWhatsapp } from '../utils/painel';
 
 const CORTES = [30, 60, 90];
-const NOME_TIPO: Record<TipoMensagem, string> = { PEDIDO: 'Pedido', VACINA: 'Vacina', SUMIDO: 'Convite para voltar' };
+/** A API corta a lista aqui. */
+const LIMITE = 500;
+const NOME_TIPO: Record<TipoMensagem, string> = { PEDIDO: 'Pedido', RESERVA: 'Reserva', VACINA: 'Vacina', SUMIDO: 'Convite para voltar' };
 const NOME_STATUS: Record<StatusMensagem, string> = {
   PENDENTE: 'na fila', ENVIANDO: 'enviando', ENVIADA: 'enviada', FALHOU: 'não chegou', CANCELADA: 'cancelada',
 };
@@ -45,18 +47,24 @@ export default function Retencao() {
   const [mensagens, setMensagens] = useState<Mensagem[]>([]);
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
+  const [soFalhas, setSoFalhas] = useState(false);
+  /** Muda para pedir tudo de novo. Passa pelos efeitos, que descartam resposta de filtro antigo. */
+  const [recarga, setRecarga] = useState(0);
 
-  const carregarMensagens = useCallback(() => {
-    listarMensagens().then(setMensagens).catch((e) => setErro(mensagemDeErro(e)));
-  }, []);
-  useEffect(carregarMensagens, [carregarMensagens]);
+  useEffect(() => {
+    let ativo = true;
+    listarMensagens(soFalhas ? 'FALHOU' : undefined).then((m) => ativo && setMensagens(m)).catch((e) => ativo && setErro(mensagemDeErro(e)));
+    return () => {
+      ativo = false;
+    };
+  }, [soFalhas, recarga]);
   useEffect(() => {
     let ativo = true;
     clientesSumidos(dias).then((s) => ativo && setSumidos(s)).catch((e) => ativo && setErro(mensagemDeErro(e)));
     return () => {
       ativo = false;
     };
-  }, [dias]);
+  }, [dias, recarga]);
 
   async function agir(acao: () => Promise<unknown>) {
     setErro('');
@@ -67,8 +75,7 @@ export default function Retencao() {
       setErro(mensagemDeErro(e));
     } finally {
       // Também no erro: se o robô avisou o cliente antes, a tela mostra "já avisado".
-      clientesSumidos(dias).then(setSumidos).catch(() => undefined);
-      carregarMensagens();
+      setRecarga((n) => n + 1);
       setEnviando(false);
     }
   }
@@ -93,13 +100,19 @@ export default function Retencao() {
         </ul>
       )}
 
+      {sumidos?.length === LIMITE && <p className="campo__dica">Mostrando os {LIMITE} que sumiram há menos tempo.</p>}
+
       <div className="secao">
         <div className="cabecalho-secao">
           <h2>Mensagens</h2>
-          <button type="button" className="botao botao--contorno" onClick={carregarMensagens}>Atualizar</button>
+          <button type="button" className="botao botao--contorno" onClick={() => setRecarga((n) => n + 1)}>Atualizar</button>
         </div>
         <p className="campo__dica">O WhatsApp ainda é simulado: a mensagem passa pela fila, mas não chega a ninguém.</p>
-        {mensagens.length === 0 ? <p className="pagina__sub">Nenhuma mensagem ainda.</p> : (
+        <div className="filtros" role="group" aria-label="Mostrar mensagens">
+          <button type="button" aria-pressed={!soFalhas} onClick={() => setSoFalhas(false)}>Todas</button>
+          <button type="button" aria-pressed={soFalhas} onClick={() => setSoFalhas(true)}>Não chegaram</button>
+        </div>
+        {mensagens.length === 0 ? <p className="pagina__sub">{soFalhas ? 'Todas chegaram.' : 'Nenhuma mensagem ainda.'}</p> : (
           <ul className="lista" aria-label="Mensagens">
             {mensagens.map((m) => (
               <li key={m.id} className="lista__item">
@@ -109,7 +122,7 @@ export default function Retencao() {
                   <small>{NOME_TIPO[m.tipo]} · {formatarDia(m.criadoEm)}{m.motivo && ` · ${m.motivo}`}</small>
                   <small>{m.texto}</small>
                 </div>
-                {m.status === 'FALHOU' && (
+                {m.podeReenviar && (
                   <button type="button" className="botao botao--contorno" disabled={enviando} onClick={() => agir(() => reenviarMensagem(m.id))}>
                     Tentar de novo
                   </button>

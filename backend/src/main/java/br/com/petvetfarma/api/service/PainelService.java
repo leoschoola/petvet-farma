@@ -26,6 +26,8 @@ import java.util.stream.Collectors;
 public class PainelService {
 
     private static final int TOP_PRODUTOS = 5;
+    /** Falha mais velha que isso não pede mais ação: o aviso do painel some sozinho. */
+    private static final int DIAS_DE_FALHA = 7;
 
     private final PainelRepository repository;
     private final ExameService exameService;
@@ -109,6 +111,7 @@ public class PainelService {
         return new PainelDTO.Agora(caixa.isPresent(), caixa.map(CaixaResponseDTO::dinheiroEsperado).orElse(null),
                 repository.entregasEmAndamento(), repository.retiradasDe(hoje), estoqueService.alertas(0).reposicao(),
                 vacinaRepository.proximasAte(hoje.plusDays(RetencaoService.DIAS_ANTES_DA_VACINA)).size(),
-                retencaoService.sumidos(30).size(), mensagemRepository.countByStatus(StatusMensagem.FALHOU));
+                retencaoService.contarSumidos(),
+                mensagemRepository.countByStatusAndCriadoEmAfter(StatusMensagem.FALHOU, hoje.minusDays(DIAS_DE_FALHA).atStartOfDay()));
     }
 }

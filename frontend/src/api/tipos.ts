@@ -725,7 +725,7 @@ export const VACINAS: Record<TipoVacina, { nome: string; grupo: string; especies
 
 // ---------- Fase 6: retenção e painel ----------
 
-export type TipoMensagem = 'PEDIDO' | 'VACINA' | 'SUMIDO';
+export type TipoMensagem = 'PEDIDO' | 'RESERVA' | 'VACINA' | 'SUMIDO';
 export type StatusMensagem = 'PENDENTE' | 'ENVIANDO' | 'ENVIADA' | 'FALHOU' | 'CANCELADA';
 
 export interface Mensagem {
@@ -739,6 +739,7 @@ export interface Mensagem {
   motivo: string | null;
   criadoEm: string;
   enviadaEm: string | null;
+  podeReenviar: boolean;
 }
 
 export interface ClienteSumido {

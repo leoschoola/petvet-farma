@@ -19,7 +19,9 @@ export default function GraficoVendas({ dias }: { dias: DiaDeVenda[] }) {
         <strong>{formatarMoeda(ativa.total)}</strong>{' '}
         <span>{periodo(ativa)}{ativa === maior && ' (o maior do período)'}</span>
       </figcaption>
-      <div className="grafico__area" aria-hidden="true" onPointerLeave={() => setEscolhida(null)}>
+      <div className="grafico__area" aria-hidden="true" 
+        // No toque, o navegador dispara "leave" ao levantar o dedo: a barra tocada precisa continuar escolhida.
+        onPointerLeave={(e) => e.pointerType === 'mouse' && setEscolhida(null)}>
         {barras.map((b) => (
           <div key={b.de} className={`grafico__coluna${b === ativa ? ' grafico__coluna--ativa' : ''}`}
             onPointerEnter={() => setEscolhida(b.de)} onPointerDown={() => setEscolhida(b.de)}>
