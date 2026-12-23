@@ -104,10 +104,15 @@ public class Venda {
 
     /** Só antes de salvar: depois de gravada a venda não muda. */
     public void adicionarItem(Produto produto, long quantidade, BigDecimal total, boolean receitaConferida) {
+        adicionarItem(produto, quantidade, total, receitaConferida, null);
+    }
+
+    public void adicionarItem(Produto produto, long quantidade, BigDecimal total, boolean receitaConferida,
+                              PrescricaoItem prescricaoItem) {
         if (id != null) {
             throw new IllegalStateException("venda já gravada");
         }
-        itens.add(new VendaItem(this, produto, quantidade, total, receitaConferida));
+        itens.add(new VendaItem(this, produto, quantidade, total, receitaConferida, prescricaoItem));
     }
 
     public Long getId() { return id; }

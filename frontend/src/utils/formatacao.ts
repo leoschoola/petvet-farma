@@ -51,6 +51,11 @@ export function formatarData(iso: string): string {
   return `${dia}/${mes}/${ano}`;
 }
 
+/** Dia (local) de um instante, como "2026-12-23T22:10:00". Diferente de formatarData, que recebe só a data. */
+export function formatarDia(instante: string): string {
+  return new Date(instante).toLocaleDateString('pt-BR');
+}
+
 const MOEDA = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
 export function formatarMoeda(valor: number): string {

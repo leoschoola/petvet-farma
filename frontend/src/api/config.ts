@@ -73,8 +73,8 @@ export async function apiCall(endpoint: string, options: RequestInit = {}): Prom
   return resposta;
 }
 
-/** Faz a chamada e devolve o JSON já tipado. Em erro, lança ErroApi com a mensagem do back-end. */
-export async function requisicao<T>(endpoint: string, options?: RequestInit): Promise<T> {
+/** Faz a chamada e, em erro, lança ErroApi com a mensagem do back-end. */
+async function chamar(endpoint: string, options?: RequestInit): Promise<Response> {
   let resposta: Response;
   try {
     resposta = await apiCall(endpoint, options);
@@ -92,7 +92,22 @@ export async function requisicao<T>(endpoint: string, options?: RequestInit): Pr
     }
     throw new ErroApi(resposta.status, mensagem);
   }
+  return resposta;
+}
 
+/** Baixa um arquivo da API (ex.: PDF). Vai com o token, por isso não dá para usar um link comum. */
+export async function baixar(endpoint: string, nomeArquivo: string): Promise<void> {
+  const url = URL.createObjectURL(await (await chamar(endpoint)).blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = nomeArquivo;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/** Faz a chamada e devolve o JSON já tipado. */
+export async function requisicao<T>(endpoint: string, options?: RequestInit): Promise<T> {
+  const resposta = await chamar(endpoint, options);
   if (resposta.status === 204) return undefined as T;
   return (await resposta.json()) as T;
 }

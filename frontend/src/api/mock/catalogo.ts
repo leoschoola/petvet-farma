@@ -11,7 +11,7 @@ import { guardarImagemMock, temImagemMock } from './imagens';
 export interface ProdutoDb {
   id: number; nome: string; descricao: string | null; categoriaId: number; codigoBarras: string | null;
   especie: Especie | null; tipoVenda: TipoVenda; preco: number; exigeReceita: boolean; controlaValidade: boolean;
-  estoqueMinimo: number; ativo: boolean;
+  estoqueMinimo: number; ativo: boolean; controlado: boolean;
 }
 export interface LoteDb { id: number; produtoId: number; codigo: string; validade: string | null; quantidade: number }
 export interface MovimentacaoDb {
@@ -43,7 +43,7 @@ export function semearEstoque(): EstoqueDb {
     tipoVenda: TipoVenda, preco: number, controlaValidade: boolean, estoqueMinimo: number, exigeReceita = false,
     descricao: string | null = null): ProdutoDb => ({
     id, nome, descricao, categoriaId, codigoBarras, especie, tipoVenda, preco, exigeReceita, controlaValidade,
-    estoqueMinimo, ativo: true,
+    estoqueMinimo, ativo: true, controlado: false,
   });
   const produtos = [
     p(1, 'Ração Premium Cães Adultos 15 kg', 1, '7891000000014', 'CAO', 'UNIDADE', 189.9, false, 3, false, 'Frango e arroz, sem corantes.'),
@@ -56,11 +56,15 @@ export function semearEstoque(): EstoqueDb {
     p(8, 'Coleira ajustável tamanho M', 4, '7891000000069', null, 'UNIDADE', 29.9, false, 2),
     p(9, 'Areia higiênica 4 kg', 3, '7891000000076', 'GATO', 'UNIDADE', 22.9, false, 6),
     p(10, 'Bolinha com guizo', 5, '7891000000083', 'GATO', 'UNIDADE', 9.9, false, 5),
+    // Do R__dados_demo_clinica.sql: remédio controlado, só com a receita da veterinária no sistema.
+    { ...p(11, 'Tramadol veterinário 12 mg', 7, '7891000000090', null, 'UNIDADE', 38, true, 2, true,
+      'Analgésico controlado. Só com a receita da veterinária no sistema.'), controlado: true },
   ];
   const cargas: [number, string, string | null, number][] = [
     [1, SEM_LOTE, null, 8], [2, SEM_LOTE, null, 32000], [3, SEM_LOTE, null, 2500], [4, SEM_LOTE, null, 40],
     [5, 'AP2301', somarDias(20), 3], [5, 'AP2405', somarDias(240), 10], [6, 'VG118', somarDias(-5), 2],
     [6, 'VG131', somarDias(400), 6], [7, 'AMX77', somarDias(90), 5], [8, SEM_LOTE, null, 7], [9, SEM_LOTE, null, 4],
+    [11, 'TR501', somarDias(300), 6],
   ];
   const lotes: LoteDb[] = cargas.map(([produtoId, codigo, validade, quantidade], i) => ({ id: i + 1, produtoId, codigo, validade, quantidade }));
   const agora = new Date().toISOString();
@@ -101,7 +105,7 @@ function produtoDto(db: EstoqueDb, p: ProdutoDb, paraEquipe: boolean) {
   return {
     id: p.id, nome: p.nome, descricao: p.descricao, categoria: CATEGORIAS.find((c) => c.id === p.categoriaId),
     codigoBarras: p.codigoBarras, especie: p.especie, tipoVenda: p.tipoVenda, preco: p.preco, exigeReceita: p.exigeReceita,
-    controlaValidade: p.controlaValidade, estoqueMinimo: paraEquipe ? p.estoqueMinimo : null, ativo: p.ativo,
+    controlaValidade: p.controlaValidade, controlado: p.controlado, estoqueMinimo: paraEquipe ? p.estoqueMinimo : null, ativo: p.ativo,
     temImagem: temImagemMock(p.id),
     disponivel: db.lotes.some((l) => l.produtoId === p.id && l.quantidade > 0 && (!l.validade || l.validade >= hoje)),
   };
@@ -214,7 +218,14 @@ export async function rotearCatalogo(db: EstoqueDb, metodo: string, caminho: str
       }
       if (corpo.tipoVenda !== p.tipoVenda) throw f.erro(422, 'o tipo de venda não muda depois do cadastro, crie outro produto');
       if (!CATEGORIAS.some((c) => c.id === corpo.categoriaId)) throw f.erro(422, 'categoria não encontrada');
-      Object.assign(p, dadosProduto(corpo), { ativo: typeof corpo.ativo === 'boolean' ? corpo.ativo : p.ativo });
+      // Ausente no JSON = mantém como está; tirar da lista de controlados é só do dono.
+      const controlado = typeof corpo.controlado === 'boolean' ? corpo.controlado : p.controlado;
+      if (p.controlado && !controlado && f.quem?.perfil !== 'DONO') {
+        throw f.erro(403, 'só o dono pode tirar um remédio da lista de controlados');
+      }
+      const novoCorpo = { ...corpo, controlado };
+      regraControlado(novoCorpo, f);
+      Object.assign(p, dadosProduto(novoCorpo), { ativo: typeof corpo.ativo === 'boolean' ? corpo.ativo : p.ativo });
       f.salvar();
       return f.json(200, produtoDto(db, p, ehEquipe));
     }
@@ -227,6 +238,7 @@ export async function rotearCatalogo(db: EstoqueDb, metodo: string, caminho: str
     const codigo = texto(corpo.codigoBarras) || null;
     if (codigo && db.produtos.some((x) => x.codigoBarras === codigo)) throw f.erro(409, 'já existe um produto com esse código de barras');
     if (!CATEGORIAS.some((c) => c.id === corpo.categoriaId)) throw f.erro(422, 'categoria não encontrada');
+    regraControlado(corpo, f);
     const novo: ProdutoDb = { id: proximoId(db.produtos), ...dadosProduto(corpo), tipoVenda: corpo.tipoVenda as TipoVenda, ativo: true };
     db.produtos.push(novo);
     f.salvar();
@@ -333,11 +345,18 @@ export async function rotearCatalogo(db: EstoqueDb, metodo: string, caminho: str
   return null;
 }
 
+function regraControlado(c: Record<string, unknown>, f: Ferramentas) {
+  if (c.controlado === true && c.exigeReceita !== true) {
+    throw f.erro(422, 'remédio controlado precisa estar marcado como "exige receita"');
+  }
+}
+
 function dadosProduto(c: Record<string, unknown>) {
   return {
     nome: texto(c.nome), descricao: texto(c.descricao) || null, categoriaId: c.categoriaId as number,
     codigoBarras: texto(c.codigoBarras) || null, especie: (c.especie as Especie | null) ?? null, preco: c.preco as number,
     exigeReceita: c.exigeReceita === true, controlaValidade: c.controlaValidade === true,
+    controlado: c.controlado === true,
     estoqueMinimo: typeof c.estoqueMinimo === 'number' ? c.estoqueMinimo : 0,
   };
 }

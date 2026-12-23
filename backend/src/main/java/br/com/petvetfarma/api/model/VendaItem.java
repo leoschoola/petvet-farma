@@ -43,10 +43,17 @@ public class VendaItem {
     @Column(name = "receita_conferida", nullable = false)
     private boolean receitaConferida;
 
+    /** A receita da veterinária que este item atendeu (controlado precisa). Cada receita sai uma vez só. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "prescricao_item_id")
+    private PrescricaoItem prescricaoItem;
+
     protected VendaItem() {
     }
 
-    VendaItem(Venda venda, Produto produto, long quantidade, BigDecimal total, boolean receitaConferida) {
+    VendaItem(Venda venda, Produto produto, long quantidade, BigDecimal total, boolean receitaConferida,
+              PrescricaoItem prescricaoItem) {
+        this.prescricaoItem = prescricaoItem;
         this.venda = venda;
         this.produto = produto;
         this.quantidade = quantidade;
@@ -62,4 +69,5 @@ public class VendaItem {
     public BigDecimal getPrecoUnitario() { return precoUnitario; }
     public BigDecimal getTotal() { return total; }
     public boolean isReceitaConferida() { return receitaConferida; }
+    public PrescricaoItem getPrescricaoItem() { return prescricaoItem; }
 }

@@ -4,11 +4,13 @@ import br.com.petvetfarma.api.dto.CategoriaResponseDTO;
 import br.com.petvetfarma.api.dto.PrecoResponseDTO;
 import br.com.petvetfarma.api.dto.ProdutoRequestDTO;
 import br.com.petvetfarma.api.dto.ProdutoResponseDTO;
+import br.com.petvetfarma.api.exception.AcessoNegadoException;
 import br.com.petvetfarma.api.exception.ConflitoException;
 import br.com.petvetfarma.api.exception.RecursoNaoEncontradoException;
 import br.com.petvetfarma.api.exception.RegraNegocioException;
 import br.com.petvetfarma.api.mapper.ProdutoMapper;
 import br.com.petvetfarma.api.model.Categoria;
+import br.com.petvetfarma.api.model.Perfil;
 import br.com.petvetfarma.api.model.Produto;
 import br.com.petvetfarma.api.repository.CategoriaRepository;
 import br.com.petvetfarma.api.repository.LoteRepository;
@@ -97,6 +99,7 @@ public class CatalogoService {
         Produto produto = new Produto(dto.nome().trim(), texto(dto.descricao()), buscarCategoria(dto.categoriaId()),
                 codigo, dto.especie(), dto.tipoVenda(), dto.preco(), Boolean.TRUE.equals(dto.exigeReceita()),
                 Boolean.TRUE.equals(dto.controlaValidade()), valorOuZero(dto.estoqueMinimo()));
+        produto.definirControlado(controlado(dto, Boolean.TRUE.equals(dto.controlado())));
         return paraResponse(List.of(produtoRepository.save(produto))).getFirst();
     }
 
@@ -110,13 +113,27 @@ public class CatalogoService {
         if (dto.tipoVenda() != produto.getTipoVenda()) {
             throw new RegraNegocioException("o tipo de venda não muda depois do cadastro, crie outro produto");
         }
-        // ativo ausente no JSON = mantém como está.
+        // Ausente no JSON = mantém como está. Vale para "ativo" e para "controlado".
+        boolean controlado = dto.controlado() == null ? produto.isControlado() : dto.controlado();
+        if (produto.isControlado() && !controlado && usuarioLogadoService.atual().perfil() != Perfil.DONO) {
+            // Senão bastaria desmarcar, vender sem receita e marcar de novo.
+            throw new AcessoNegadoException("só o dono pode tirar um remédio da lista de controlados");
+        }
         boolean ativo = dto.ativo() == null ? produto.isAtivo() : dto.ativo();
         produto.atualizar(dto.nome().trim(), texto(dto.descricao()), buscarCategoria(dto.categoriaId()), codigo,
                 dto.especie(), dto.preco(), Boolean.TRUE.equals(dto.exigeReceita()),
                 Boolean.TRUE.equals(dto.controlaValidade()), valorOuZero(dto.estoqueMinimo()), ativo);
+        produto.definirControlado(controlado(dto, controlado));
         // Sem save(): a entidade está "gerenciada" pela transação, e o Hibernate grava a mudança no commit.
         return paraResponse(List.of(produto)).getFirst();
+    }
+
+    /** Controlado (receita com notificação do MAPA) sempre exige receita. */
+    private static boolean controlado(ProdutoRequestDTO dto, boolean controlado) {
+        if (controlado && !Boolean.TRUE.equals(dto.exigeReceita())) {
+            throw new RegraNegocioException("remédio controlado precisa estar marcado como \"exige receita\"");
+        }
+        return controlado;
     }
 
     @Transactional(readOnly = true)

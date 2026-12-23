@@ -57,6 +57,10 @@ public class Produto {
     @Column(name = "controla_validade", nullable = false)
     private boolean controlaValidade;
 
+    /** Remédio controlado (Portaria MAPA 837/2025): só sai com a receita da veterinária no sistema. */
+    @Column(nullable = false)
+    private boolean controlado;
+
     @Column(name = "estoque_minimo", nullable = false)
     private long estoqueMinimo;
 
@@ -117,6 +121,12 @@ public class Produto {
     public BigDecimal getPreco() { return preco; }
     public boolean isExigeReceita() { return exigeReceita; }
     public boolean isControlaValidade() { return controlaValidade; }
+    public boolean isControlado() { return controlado; }
+
+    /** Controlado sempre exige receita (o banco confere também, com um CHECK). */
+    public void definirControlado(boolean controlado) {
+        this.controlado = controlado;
+    }
     public long getEstoqueMinimo() { return estoqueMinimo; }
     public boolean isAtivo() { return ativo; }
 

@@ -6,6 +6,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -114,6 +115,16 @@ public class GlobalExceptionHandler {
 
     // Violação de restrição do banco (ex.: dois cadastros simultâneos com o mesmo CPF).
     // Sem detalhes na resposta: a mensagem do banco pode expor nomes de tabelas e colunas.
+    /**
+     * Trava otimista: duas pessoas salvaram a mesma linha ao mesmo tempo (UPDATE ... WHERE versao = ? não achou
+     * a linha). Quem chegou depois recebe 409 e recarrega, em vez de apagar o que o outro escreveu.
+     */
+    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
+    public ResponseEntity<ErrorResponse> tratarTravaOtimista(ObjectOptimisticLockingFailureException exception,
+                                                             HttpServletRequest request) {
+        return responder(HttpStatus.CONFLICT, "o registro mudou em outra tela: recarregue para não perder nada", request);
+    }
+
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ErrorResponse> tratarViolacaoDeIntegridade(DataIntegrityViolationException exception,
                                                                      HttpServletRequest request) {
@@ -189,8 +200,8 @@ public class GlobalExceptionHandler {
     // Exceções de negócio são esperadas: WARN sem stack trace. As mensagens contêm
     // apenas ids e regras, nunca dados pessoais (LGPD).
     private void logarExcecaoDeNegocio(RuntimeException exception, HttpServletRequest request) {
-        log.warn("{} em {} {}: {}", exception.getClass().getSimpleName(),
-                request.getMethod(), request.getRequestURI(), exception.getMessage());
+        // Sem a mensagem: ela pode citar o remédio receitado, e com o id da URL viraria dado clínico no log.
+        log.warn("{} em {} {}", exception.getClass().getSimpleName(), request.getMethod(), request.getRequestURI());
     }
 
     private ResponseEntity<ErrorResponse> responder(HttpStatusCode status, String mensagem, HttpServletRequest request) {

@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { caixaAtual, produtoPorCodigo, registrarVenda } from '../api/balcao';
-import { buscarProdutos } from '../api/catalogo';
+import { buscarProduto, buscarProdutos } from '../api/catalogo';
+import { receitasDoCliente } from '../api/clinica';
 import { buscarClientes } from '../api/clientes';
 import { ErroApi, mensagemDeErro } from '../api/config';
 import {
-  NOME_FORMA, type Caixa, type ClienteResumo, type FormaPagamento, type Produto, type TipoDesconto, type Venda,
+  NOME_FORMA, type Caixa, type ClienteResumo, type FormaPagamento, type Produto, type ReceitaBalcao,
+  type TipoDesconto, type Venda,
 } from '../api/tipos';
 import AbrirCaixa from '../components/Balcao/AbrirCaixa';
 import Modal from '../components/Modal';
 import FotoProduto from '../components/Produto/FotoProduto';
 import { useAuth } from '../context/AuthContext';
-import { formatarCpf, formatarMoeda, formatarPreco, formatarQuantidade, lerDecimal, paraUnidadeBase } from '../utils/formatacao';
+import { formatarCpf, formatarDia, formatarMoeda, formatarPreco, formatarQuantidade, lerDecimal, paraUnidadeBase } from '../utils/formatacao';
 import { calcularVenda, ErroCalculo, LIMITE_DESCONTO_FUNCIONARIO, paraReais, passaDoLimite, totalDoItemCentavos } from '../utils/venda';
 import '../styles/estoque.css';
 import '../styles/balcao.css';
@@ -21,6 +23,8 @@ interface LinhaCarrinho {
   /** Como a pessoa digitou: unidades, ou kg no granel. */
   quantidade: string;
   receitaConferida: boolean;
+  /** Veio da receita da veterinária: a API confere produto, quantidade e tutor. */
+  receita?: ReceitaBalcao;
 }
 
 const FORMAS: FormaPagamento[] = ['DINHEIRO', 'PIX', 'DEBITO', 'CREDITO'];
@@ -40,6 +44,8 @@ export default function Balcao() {
   const [buscaCliente, setBuscaCliente] = useState('');
   const [clientes, setClientes] = useState<ClienteResumo[]>([]);
   const [cliente, setCliente] = useState<ClienteResumo | null>(null);
+
+  const [receitas, setReceitas] = useState<ReceitaBalcao[]>([]);
 
   const [tipoDesconto, setTipoDesconto] = useState<TipoDesconto>('VALOR');
   const [desconto, setDesconto] = useState('');
@@ -89,6 +95,46 @@ export default function Balcao() {
       clearTimeout(timer);
     };
   }, [termoCliente, buscandoCliente]);
+
+  // Escolheu o cliente: mostra o que a veterinária receitou para os pets dele.
+  const clienteId = cliente?.id ?? null;
+  useEffect(() => {
+    if (clienteId === null) return;
+    let ativo = true;
+    receitasDoCliente(clienteId).then((l) => ativo && setReceitas(l)).catch(() => ativo && setReceitas([]));
+    return () => {
+      ativo = false;
+    };
+  }, [clienteId]);
+  const receitasVisiveis = clienteId === null ? [] : receitas.filter((r) => !r.vendida);
+
+  async function adicionarReceita(r: ReceitaBalcao) {
+    setErroBusca('');
+    // Cada linha da venda leva uma receita só. Trocar a linha em silêncio perderia o que já estava lá.
+    const naVenda = carrinho.find((l) => l.produto.id === r.produtoId);
+    if (naVenda) {
+      setErroBusca(naVenda.receita
+        ? `${r.produto} já está na venda com outra receita. Finalize esta venda e use a segunda receita na próxima.`
+        : `${r.produto} já está na venda sem a receita. Tire a linha e adicione pela receita.`);
+      return;
+    }
+    try {
+      const produto = await buscarProduto(r.produtoId);
+      const quantidade = produto.tipoVenda === 'GRANEL' ? String(r.quantidade / 1000).replace('.', ',') : String(r.quantidade);
+      setCarrinho((atual) => (atual.some((l) => l.produto.id === produto.id) ? atual
+        : [...atual, { produto, quantidade, receitaConferida: true, receita: r }]));
+    } catch (falha) {
+      setErroBusca(mensagemDeErro(falha));
+    }
+  }
+
+  /** Trocar de cliente solta as receitas do anterior: elas só valem para o tutor do pet. */
+  function trocarCliente() {
+    setCliente(null);
+    setBuscaCliente('');
+    setReceitas([]);
+    setCarrinho((c) => c.filter((l) => !l.receita));
+  }
 
   function adicionar(produto: Produto) {
     setErroBusca('');
@@ -156,7 +202,8 @@ export default function Balcao() {
     try {
       const venda = await registrarVenda({
         clienteId: cliente?.id ?? null,
-        itens: linhas.map((l) => ({ produtoId: l.produto.id, quantidade: l.base as number, receitaConferida: l.receitaConferida })),
+        itens: linhas.map((l) => ({ produtoId: l.produto.id, quantidade: l.base as number, receitaConferida: l.receitaConferida,
+          prescricaoItemId: l.receita?.prescricaoItemId ?? null })),
         descontoTipo: valorDesconto ? tipoDesconto : null,
         descontoValor: valorDesconto,
         formaPagamento: forma,
@@ -175,6 +222,7 @@ export default function Balcao() {
     setComprovante(null);
     setCarrinho([]);
     setCliente(null);
+    setReceitas([]);
     setBuscaCliente('');
     setDesconto('');
     setRecebido('');
@@ -266,7 +314,11 @@ export default function Balcao() {
                   <strong className="carrinho__total">{l.centavos === null ? '—' : formatarMoeda(paraReais(l.centavos))}</strong>
                   <button type="button" className="botao botao--texto" aria-label={`Tirar ${l.produto.nome}`}
                     onClick={() => setCarrinho((c) => c.filter((_, j) => j !== i))}>Tirar</button>
-                  {l.produto.exigeReceita && (
+                  {l.receita && <p className="campo__dica carrinho__receita">Receita de {l.receita.veterinaria} para {l.receita.pet}: {l.receita.posologia}</p>}
+                  {!l.receita && l.produto.controlado && (
+                    <p className="campo__erro carrinho__receita">Controlado: escolha o cliente e use a receita da veterinária.</p>
+                  )}
+                  {!l.receita && !l.produto.controlado && l.produto.exigeReceita && (
                     <label className="checkbox carrinho__receita">
                       <input type="checkbox" checked={l.receitaConferida}
                         onChange={(e) => setCarrinho((c) => c.map((x, j) => (j === i ? { ...x, receitaConferida: e.target.checked } : x)))} />
@@ -285,7 +337,7 @@ export default function Balcao() {
             {cliente ? (
               <p className="cliente-escolhido">
                 <span><strong>{cliente.nome}</strong> <small>{formatarCpf(cliente.cpf)}</small></span>
-                <button type="button" className="botao botao--texto" onClick={() => { setCliente(null); setBuscaCliente(''); }}>Trocar</button>
+                <button type="button" className="botao botao--texto" onClick={trocarCliente}>Trocar</button>
               </p>
             ) : (
               <>
@@ -305,6 +357,28 @@ export default function Balcao() {
               </>
             )}
           </div>
+
+          {receitasVisiveis.length > 0 && (
+            <section className="receitas" aria-label="Receitas da veterinária">
+              <h2>Receitas da veterinária</h2>
+              <ul>
+                {receitasVisiveis.map((r) => {
+                  const naVenda = carrinho.some((l) => l.receita?.prescricaoItemId === r.prescricaoItemId);
+                  return (
+                    <li key={r.prescricaoItemId}>
+                      <span>
+                        <strong>{formatarQuantidade(r.quantidade, r.tipoVenda)} {r.produto}</strong>
+                        <small>{r.pet} · {r.veterinaria} · {formatarDia(r.emitidaEm)}</small>
+                        <small>{r.posologia}{r.numeroNotificacao ? ` · notificação ${r.numeroNotificacao}` : ''}</small>
+                      </span>
+                      <button type="button" className="botao botao--contorno" disabled={naVenda} onClick={() => adicionarReceita(r)}
+                        aria-label={`Adicionar ${r.produto} da receita`}>{naVenda ? 'Na venda' : 'Adicionar'}</button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
 
           <fieldset className="campo desconto">
             <legend>Desconto</legend>

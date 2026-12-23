@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { atualizarPet, cadastrarPet, desativarPet, listarPets } from '../../api/clientes';
 import { mensagemDeErro } from '../../api/config';
 import type { Pet } from '../../api/tipos';
@@ -7,12 +8,14 @@ import FormPet from './FormPet';
 
 interface Props {
   clienteId: number;
+  /** Link "Vacinas e consultas" do pet (só para o tutor). */
+  comSaude?: boolean;
 }
 
 type Modo = { tipo: 'lista' } | { tipo: 'novo' } | { tipo: 'editar'; pet: Pet };
 
 /** Usada pelo cliente (Meus pets) e pela equipe (ficha do cliente): a API decide quem pode. */
-export default function ListaPets({ clienteId }: Props) {
+export default function ListaPets({ clienteId, comSaude = false }: Props) {
   const [pets, setPets] = useState<Pet[] | null>(null);
   const [erro, setErro] = useState('');
   const [modo, setModo] = useState<Modo>({ tipo: 'lista' });
@@ -71,6 +74,11 @@ export default function ListaPets({ clienteId }: Props) {
               <small>{idade(pet.dataNascimento)} · nasceu em {formatarData(pet.dataNascimento)}</small>
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+              {comSaude && (
+                <Link to={`/meus-pets/${pet.id}`} className="botao botao--texto" aria-label={`Vacinas e consultas de ${pet.nome}`}>
+                  Vacinas e consultas
+                </Link>
+              )}
               <button type="button" className="botao botao--texto" onClick={() => setModo({ tipo: 'editar', pet })}
                 aria-label={`Editar ${pet.nome}`}>Editar</button>
               <button type="button" className="botao botao--texto" onClick={() => remover(pet)}

@@ -21,7 +21,7 @@ public class ProdutoMapper {
     public ProdutoResponseDTO paraResponse(Produto p, boolean temImagem, boolean disponivel, boolean paraEquipe) {
         return new ProdutoResponseDTO(p.getId(), p.getNome(), p.getDescricao(), paraResponse(p.getCategoria()),
                 p.getCodigoBarras(), p.getEspecie(), p.getTipoVenda(), p.getPreco(), p.isExigeReceita(),
-                p.isControlaValidade(), paraEquipe ? p.getEstoqueMinimo() : null, p.isAtivo(), temImagem, disponivel);
+                p.isControlaValidade(), p.isControlado(), paraEquipe ? p.getEstoqueMinimo() : null, p.isAtivo(), temImagem, disponivel);
     }
 
     public LoteResponseDTO paraResponse(Lote lote) {

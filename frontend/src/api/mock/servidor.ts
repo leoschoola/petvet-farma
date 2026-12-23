@@ -6,6 +6,7 @@
 import { cpfValido } from '../../utils/cpf';
 import type { Endereco, Especie, Perfil, Sexo } from '../tipos';
 import { rotearBalcao, semearBalcao, type BalcaoDb } from './balcao';
+import { rotearClinica, semearClinica, type ClinicaDb } from './clinica';
 import { rotearCatalogo, semearEstoque, type EstoqueDb } from './catalogo';
 import { CONTAS_DEMO, LOJA, RACAS, SENHA_DEMO } from './dados';
 import { limparImagensMock } from './imagens';
@@ -20,13 +21,13 @@ interface PetDb {
   id: number; clienteId: number; nome: string; especie: Especie; racaId: number; sexo: Sexo;
   dataNascimento: string; castrado: boolean; ativo: boolean;
 }
-interface Banco extends EstoqueDb, BalcaoDb, PedidosDb {
+interface Banco extends EstoqueDb, BalcaoDb, PedidosDb, ClinicaDb {
   usuarios: UsuarioDb[]; clientes: ClienteDb[]; pets: PetDb[];
   tentativas: Record<string, { falhas: number; bloqueadoAte: number | null }>;
 }
 
-// v4: a Fase 4 trouxe pedidos, crédito e avisos. Trocar a chave faz quem tinha a versão anterior começar do zero.
-const CHAVE_BANCO = 'petvet_mock_db_v4';
+// v5: a Fase 5 trouxe a clínica e o produto controlado. Trocar a chave faz quem tinha a versão anterior começar do zero.
+const CHAVE_BANCO = 'petvet_mock_db_v5';
 const MAX_TENTATIVAS = 5;
 const BLOQUEIO_MS = 15 * 60 * 1000;
 
@@ -72,6 +73,7 @@ async function semear(): Promise<Banco> {
     ...semearEstoque(),
     ...semearBalcao(),
     ...semearPedidos(),
+    ...semearClinica(),
   };
 }
 
@@ -487,6 +489,21 @@ async function rotear(db: Banco, metodo: string, caminho: string, busca: URLSear
     salvar,
   });
   if (pedidos) return pedidos;
+
+  const clinica = await rotearClinica(db, metodo, caminho, busca, corpo as Record<string, unknown>, {
+    erro: (status, mensagem) => new ErroHttp(status, mensagem),
+    json,
+    validar,
+    exigirLogin: () => exigirLogin(quem),
+    exigirPerfil: (...perfis) => exigirPerfil(quem, ...perfis),
+    quem,
+    nomeUsuario: (id) => db.usuarios.find((u) => u.id === id)?.nome ?? '',
+    nomeCliente: (id) => db.clientes.find((c) => c.id === id)?.nome ?? null,
+    crmv: (id) => db.usuarios.find((u) => u.id === id)?.crmv ?? null,
+    posseCliente: (id) => void clienteComPermissao(db, quem, id),
+    salvar,
+  });
+  if (clinica) return clinica;
 
   // Igual à API: rota que não existe exige login antes de dizer que não existe.
   if (!quem) throw new ErroHttp(401, 'autenticação necessária');

@@ -6,6 +6,7 @@ import {
   calcularVenda, ErroCalculo, passaDoLimite, paraReais, totalDoItemCentavos,
 } from '../../utils/venda';
 import type { FormaPagamento, Perfil, TipoDesconto, TipoLancamentoCaixa } from '../tipos';
+import { conferirReceita, type ClinicaDb } from './clinica';
 import { hojeIso, proximoId, texto, type EstoqueDb, type Ferramentas, type LoteDb, type MovimentacaoDb } from './catalogo';
 
 export interface CaixaDb {
@@ -18,6 +19,7 @@ export interface LancamentoDb {
 }
 export interface ItemVendaDb {
   produtoId: number; quantidade: number; precoUnitario: number; total: number; receitaConferida: boolean;
+  prescricaoItemId?: number | null;
 }
 export interface VendaDb {
   id: number; caixaId: number; clienteId: number | null; vendedorId: number; criadoEm: string; itens: ItemVendaDb[];
@@ -42,7 +44,7 @@ export interface RetiradaNoCaixa {
   retiradaCaixaId: number | null; retiradaForma: FormaPagamento | null; retiradaValor: number | null;
   retiradaTaxaValor: number | null;
 }
-type Db = EstoqueDb & BalcaoDb & { pedidos?: RetiradaNoCaixa[] };
+type Db = EstoqueDb & BalcaoDb & ClinicaDb & { pedidos?: RetiradaNoCaixa[] };
 export interface FerramentasBalcao extends Ferramentas {
   nomeCliente: (id: number) => string | null;
 }
@@ -113,7 +115,7 @@ function vendaDto(db: Db, v: VendaDb, f: FerramentasBalcao) {
   };
 }
 
-export function caixaDoDia(db: Db, f: FerramentasBalcao): CaixaDb {
+export function caixaDoDia(db: Pick<BalcaoDb, 'caixas'>, f: FerramentasBalcao): CaixaDb {
   const c = db.caixas.find((x) => x.status === 'ABERTO');
   if (!c) throw f.erro(422, 'nenhum caixa aberto: abra o caixa primeiro');
   if (diaDe(c.abertoEm) !== hojeIso()) {
@@ -303,7 +305,11 @@ export async function rotearBalcao(db: Db, metodo: string, caminho: string, corp
       const p = produtos[i]!;
       const qtd = it.quantidade as number;
       if (!p.ativo) throw f.erro(422, `o produto ${p.nome} está inativo`);
-      if (p.exigeReceita && it.receitaConferida !== true) {
+      const receita = conferirReceita(db, it, p, (corpo.clienteId as number | null | undefined) ?? null, f);
+      if (!receita && p.controlado) {
+        throw f.erro(422, `o produto ${p.nome} é controlado: só sai com a receita da veterinária no sistema`);
+      }
+      if (!receita && p.exigeReceita && it.receitaConferida !== true) {
         throw f.erro(422, `o produto ${p.nome} exige receita: confira a receita antes de vender`);
       }
       const total = totalDoItemCentavos(p.preco, qtd, p.tipoVenda);
@@ -341,7 +347,8 @@ export async function rotearBalcao(db: Db, metodo: string, caminho: string, corp
     const venda: VendaDb = {
       id: proximoId(db.vendas), caixaId: caixa.id, clienteId, vendedorId: quem.id, criadoEm: agora,
       itens: itens.map((it, i) => ({ produtoId: it.produtoId as number, quantidade: it.quantidade as number,
-        precoUnitario: produtos[i]!.preco, total: paraReais(totais[i]), receitaConferida: it.receitaConferida === true })),
+        precoUnitario: produtos[i]!.preco, total: paraReais(totais[i]), receitaConferida: it.receitaConferida === true || it.prescricaoItemId != null,
+        prescricaoItemId: (it.prescricaoItemId as number | null | undefined) ?? null })),
       subtotal: paraReais(r.subtotal), desconto: paraReais(r.desconto), total: paraReais(r.total), formaPagamento: forma,
       parcelas, valorRecebido: r.valorRecebido === null ? null : paraReais(r.valorRecebido),
       troco: r.troco === null ? null : paraReais(r.troco), taxaPercentual, taxaValor: paraReais(r.taxa),

@@ -15,6 +15,8 @@ public record ItemVendaRequestDTO(
         @Positive(message = "a quantidade precisa ser maior que zero")
         @Max(value = 10_000_000, message = "quantidade grande demais, confira")
         Long quantidade,
-        Boolean receitaConferida
+        Boolean receitaConferida,
+        /** Receita da veterinária no sistema (obrigatória para remédio controlado). */
+        Long prescricaoItemId
 ) {
 }
