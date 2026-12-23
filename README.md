@@ -3,6 +3,8 @@
 Sistema completo para um pet shop de bairro que também é farmácia e clínica veterinária, atendendo
 **só cães e gatos**. Feito como projeto de portfólio, com foco em back-end Java e arquitetura.
 
+**[Abrir a demo](https://petvet-farma.vercel.app)** (dados fictícios, salvos só no seu navegador). Contas de teste [mais abaixo](#contas-de-demonstração).
+
 > A loja existe: R. José Barros Magaldi, 15, Jardim São João, São Paulo. Os cadastros, preços e
 > clientes do sistema são fictícios.
 
@@ -89,7 +91,7 @@ uma tela só depois de publicada.
 
 ## Publicar a demo (Vercel)
 
-A demo é só o front em modo mock: não precisa de servidor nem de variável de ambiente.
+No ar em **https://petvet-farma.vercel.app**. É só o front em modo mock: não precisa de servidor nem de variável de ambiente.
 
 1. [Importe o repositório na Vercel](https://vercel.com/new/import?s=https://github.com/leoschoola/petvet-farma).
 2. Em **Root Directory**, escolha `frontend`. O resto (Vite, `npm run build`, `dist`) é detectado sozinho.
