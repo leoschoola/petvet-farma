@@ -22,35 +22,3 @@
   gap: 8px;
   padding-top: 16px;
 }
-
-.botao {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  padding: 0 16px;
-  border-radius: var(--raio);
-  border: 1px solid var(--cor-marca);
-  background: var(--cor-marca);
-  color: #fff;
-  font-weight: 700;
-  font-size: 14px;
-  text-decoration: none;
-}
-
-.botao:hover {
-  background: var(--cor-marca-escura);
-  border-color: var(--cor-marca-escura);
-  color: #fff;
-}
-
-.botao--contorno {
-  background: transparent;
-  border-color: var(--cor-texto);
-  color: var(--cor-texto);
-}
-
-.botao--contorno:hover {
-  background: var(--cor-texto);
-  border-color: var(--cor-texto);
-}

@@ -52,6 +52,19 @@ cd frontend && npm install && npm run dev
 cd frontend && npm run dev:mock
 ```
 
+### Contas de demonstração
+
+No profile `dev` (docker compose ou `./mvnw spring-boot:run`) e no modo mock, todas com a senha `senha123`:
+
+| Email | Perfil | Começa em |
+|---|---|---|
+| dono@petvetfarma.dev | Dono | Equipe |
+| bruno@petvetfarma.dev | Funcionário | Clientes (balcão) |
+| paula@petvetfarma.dev | Veterinária | Clientes |
+| ana@petvetfarma.dev | Cliente | Meus pets |
+
+Em produção não há contas demo: o primeiro dono vem de `DONO_EMAIL` e `DONO_SENHA`, e `JWT_SECRET` é obrigatório (veja `backend/.env.example`).
+
 ## Testes
 
 ```bash

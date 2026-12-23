@@ -1,26 +1,45 @@
 import { Route, Routes } from 'react-router-dom';
-import Cabecalho from './components/Cabecalho';
-import Rodape from './components/Rodape';
-import Home from './pages/Home';
-import NaoEncontrada from './pages/NaoEncontrada';
 import { USAR_MOCK } from './api/config';
+import Cabecalho from './components/Cabecalho';
+import RotaProtegida from './components/RotaProtegida';
+import Rodape from './components/Rodape';
+import { AuthProvider } from './context/AuthContext';
+import Cadastro from './pages/Cadastro';
+import ClienteDetalhe from './pages/ClienteDetalhe';
+import Clientes from './pages/Clientes';
+import Entrar from './pages/Entrar';
+import Equipe from './pages/Equipe';
+import Home from './pages/Home';
+import MeusPets from './pages/MeusPets';
+import MinhaConta from './pages/MinhaConta';
+import NaoEncontrada from './pages/NaoEncontrada';
+import './styles/formulario.css';
+
+const EQUIPE = ['DONO', 'FUNCIONARIO', 'VETERINARIO'] as const;
 
 export default function App() {
   return (
-    <>
+    <AuthProvider>
       <Cabecalho />
       {USAR_MOCK && (
         <p className="aviso-demo" role="note">
-          Demonstração: dados fictícios, nada é salvo de verdade.
+          Demonstração: dados fictícios, salvos só neste navegador.
         </p>
       )}
       <main>
         <Routes>
           <Route path="/" element={<Home />} />
+          <Route path="/entrar" element={<Entrar />} />
+          <Route path="/cadastro" element={<Cadastro />} />
+          <Route path="/meus-pets" element={<RotaProtegida perfis={['CLIENTE']}><MeusPets /></RotaProtegida>} />
+          <Route path="/minha-conta" element={<RotaProtegida perfis={['CLIENTE']}><MinhaConta /></RotaProtegida>} />
+          <Route path="/clientes" element={<RotaProtegida perfis={[...EQUIPE]}><Clientes /></RotaProtegida>} />
+          <Route path="/clientes/:id" element={<RotaProtegida perfis={[...EQUIPE]}><ClienteDetalhe /></RotaProtegida>} />
+          <Route path="/equipe" element={<RotaProtegida perfis={['DONO']}><Equipe /></RotaProtegida>} />
           <Route path="*" element={<NaoEncontrada />} />
         </Routes>
       </main>
       <Rodape />
-    </>
+    </AuthProvider>
   );
 }

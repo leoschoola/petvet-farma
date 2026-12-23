@@ -1,4 +1,6 @@
 import type { Loja } from '../loja';
+import type { Especie, Raca } from '../tipos';
+
 
 /** Mesmos dados da migração V1__loja.sql, já no formato do LojaResponseDTO. */
 export const LOJA: Loja = {
@@ -23,3 +25,38 @@ export const LOJA: Loja = {
     instagram: 'https://www.instagram.com/petvetfarma/',
   },
 };
+
+/** Mesma lista e mesma ordem de ids da V2__usuarios_clientes_pets.sql. */
+const NOMES_CAES = [
+  'SRD (sem raça definida)', 'Beagle', 'Border Collie', 'Boxer', 'Buldogue Francês', 'Buldogue Inglês', 'Chihuahua',
+  'Cocker Spaniel', 'Dachshund', 'Dálmata', 'Golden Retriever', 'Husky Siberiano', 'Labrador Retriever', 'Lhasa Apso',
+  'Maltês', 'Pastor Alemão', 'Pinscher', 'Pit Bull', 'Poodle', 'Pug', 'Rottweiler', 'Schnauzer', 'Shih Tzu',
+  'Spitz Alemão', 'Yorkshire Terrier',
+];
+const NOMES_GATOS = [
+  'SRD (sem raça definida)', 'Angorá', 'Bengal', 'British Shorthair', 'Exótico', 'Maine Coon', 'Persa', 'Ragdoll',
+  'Siamês', 'Sphynx',
+];
+
+export const RACAS: Raca[] = [
+  ...NOMES_CAES.map((nome, i) => ({ id: i + 1, especie: 'CAO' as Especie, nome })),
+  ...NOMES_GATOS.map((nome, i) => ({ id: NOMES_CAES.length + i + 1, especie: 'GATO' as Especie, nome })),
+];
+
+/** Senha de todas as contas da demo. */
+export const SENHA_DEMO = 'senha123';
+
+export interface ContaDemo {
+  email: string;
+  nome: string;
+  perfil: 'DONO' | 'FUNCIONARIO' | 'VETERINARIO' | 'CLIENTE';
+  descricao: string;
+}
+
+/** As mesmas contas do db/demo/R__dados_demo.sql. */
+export const CONTAS_DEMO: ContaDemo[] = [
+  { email: 'ana@petvetfarma.dev', nome: 'Ana Souza', perfil: 'CLIENTE', descricao: 'Cliente · Ana Souza' },
+  { email: 'bruno@petvetfarma.dev', nome: 'Bruno', perfil: 'FUNCIONARIO', descricao: 'Funcionário · Bruno' },
+  { email: 'paula@petvetfarma.dev', nome: 'Dra. Paula Reis', perfil: 'VETERINARIO', descricao: 'Veterinária · Dra. Paula' },
+  { email: 'dono@petvetfarma.dev', nome: 'Marcos (dono)', perfil: 'DONO', descricao: 'Dono · acesso total' },
+];

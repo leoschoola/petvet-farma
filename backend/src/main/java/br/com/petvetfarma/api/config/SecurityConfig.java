@@ -1,5 +1,8 @@
 package br.com.petvetfarma.api.config;
 
+import br.com.petvetfarma.api.repository.UsuarioRepository;
+import br.com.petvetfarma.api.security.JwtAuthenticationFilter;
+import br.com.petvetfarma.api.security.JwtService;
 import br.com.petvetfarma.api.security.RespostaNaoAutenticado;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -10,7 +13,10 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -19,8 +25,8 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Regras de acesso por rota. Na fase 0 só existem rotas públicas; o login com JWT e os
- * quatro perfis (DONO, FUNCIONARIO, VETERINARIO, CLIENTE) entram na fase 1.
+ * Regras de acesso por rota. Aqui fica só "precisa estar logado ou não". Qual PERFIL pode
+ * chamar cada rota fica no {@code @PreAuthorize} do controller, perto do código que protege.
  *
  * <p>Princípio: tudo é fechado por padrão ({@code anyRequest().authenticated()}) e cada rota
  * pública é liberada de forma explícita. Esquecer de liberar dá um 401 fácil de ver;
@@ -32,7 +38,9 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http,
-                                                   RespostaNaoAutenticado respostaNaoAutenticado) throws Exception {
+                                                   RespostaNaoAutenticado respostaNaoAutenticado,
+                                                   JwtService jwtService,
+                                                   UsuarioRepository usuarioRepository) throws Exception {
         return http
                 // API REST sem sessão de navegador: o token vai no cabeçalho, então não há CSRF a proteger.
                 .csrf(AbstractHttpConfigurer::disable)
@@ -41,12 +49,22 @@ public class SecurityConfig {
                 // Cada requisição se autentica sozinha; nada fica guardado em sessão no servidor.
                 .sessionManagement(sessao -> sessao.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.GET, "/loja").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/loja", "/racas").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/auth/login", "/auth/cadastro").permitAll()
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
                                 "/actuator/health", "/error").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(erros -> erros.authenticationEntryPoint(respostaNaoAutenticado))
+                // O filtro JWT roda antes do filtro de login por formulário do Spring.
+                .addFilterBefore(new JwtAuthenticationFilter(jwtService, usuarioRepository),
+                        UsernamePasswordAuthenticationFilter.class)
                 .build();
+    }
+
+    /** BCrypt: lento de propósito e com "sal" aleatório, então duas senhas iguais geram hashes diferentes. */
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
     }
 
     @Bean

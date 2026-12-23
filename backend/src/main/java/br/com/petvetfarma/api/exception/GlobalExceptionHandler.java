@@ -6,6 +6,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
@@ -16,6 +17,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -72,6 +74,24 @@ public class GlobalExceptionHandler {
         return responder(HttpStatus.FORBIDDEN, exception.getMessage(), request);
     }
 
+    @ExceptionHandler(CredenciaisInvalidasException.class)
+    public ResponseEntity<ErrorResponse> tratarCredenciaisInvalidas(CredenciaisInvalidasException exception,
+                                                                    HttpServletRequest request) {
+        // O log não leva o email tentado (dado pessoal).
+        logarExcecaoDeNegocio(exception, request);
+        return responder(HttpStatus.UNAUTHORIZED, exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(MuitasTentativasException.class)
+    public ResponseEntity<ErrorResponse> tratarMuitasTentativas(MuitasTentativasException exception,
+                                                                HttpServletRequest request) {
+        logarExcecaoDeNegocio(exception, request);
+        ResponseEntity<ErrorResponse> resposta = responder(HttpStatus.TOO_MANY_REQUESTS, exception.getMessage(), request);
+        return ResponseEntity.status(resposta.getStatusCode())
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(exception.getSegundosRestantes()))
+                .body(resposta.getBody());
+    }
+
     // Violação de restrição do banco (ex.: dois cadastros simultâneos com o mesmo CPF).
     // Sem detalhes na resposta: a mensagem do banco pode expor nomes de tabelas e colunas.
     @ExceptionHandler(DataIntegrityViolationException.class)
@@ -85,6 +105,13 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> tratarCorpoInvalido(HttpMessageNotReadableException exception,
                                                              HttpServletRequest request) {
         return responder(HttpStatus.BAD_REQUEST, "corpo da requisição inválido ou mal formatado", request);
+    }
+
+    // Sem este handler, o Spring responderia em inglês ("Required parameter ... is not present").
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ErrorResponse> tratarParametroAusente(MissingServletRequestParameterException exception,
+                                                                HttpServletRequest request) {
+        return responder(HttpStatus.BAD_REQUEST, "parâmetro obrigatório ausente: " + exception.getParameterName(), request);
     }
 
     @ExceptionHandler(TypeMismatchException.class)

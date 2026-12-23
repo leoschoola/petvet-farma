@@ -1,4 +1,6 @@
-import { responderMock } from './servidor';
+import { reiniciarMock, responderMock } from './servidor';
+
+beforeEach(() => reiniciarMock());
 
 describe('servidor mock', () => {
   it('GET /loja devolve 200 com os dados da loja', async () => {
